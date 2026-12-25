@@ -228,7 +228,7 @@ struct PromptHeader: View {
                 script.text = ""
                 script.focus()
             }
-            .buttonStyle(AquaButton()).disabled(script.text.isEmpty).padding(.leading, 6)
+            .buttonStyle(PushButton()).disabled(script.text.isEmpty).padding(.leading, 6)
             .help("Empty the prompt. ⌘Z brings it back.")
             .accessibilityLabel("Clear the prompt")
             Spacer(minLength: 0)
@@ -239,7 +239,7 @@ struct PromptHeader: View {
 
     @ViewBuilder private var menu: some View {
         let isChanged = studio.presetIsChanged
-        Text("Preset:").font(Aqua.font()).foregroundStyle(.black).etched()
+        Text("Preset:").typeset().inked(.label).etched()
         Menu {
             ForEach(studio.presets, id: \.self) { name in
                 Toggle(name, isOn: Binding(get: { name == studio.preset?.name }, set: { _ in studio.recall(name) }))
@@ -260,9 +260,9 @@ struct PromptHeader: View {
                 NSWorkspace.shared.open(Preset.folder)
             }
         } label: {
-            AquaPopupFace(text: studio.preset.map { isChanged ? "\($0.name) (changed)" : $0.name } ?? "None")
+            PopupFace(text: studio.preset.map { isChanged ? "\($0.name) (changed)" : $0.name } ?? "None")
         }
-        .aquaMenu()
+        .popupMenu()
         .frame(width: 230)
         .accessibilityLabel("Preset")
         .accessibilityValue(studio.preset.map { isChanged ? "\($0.name), changed" : $0.name } ?? "None")
@@ -287,16 +287,16 @@ struct NamingBar: View {
 
     var body: some View {
         let sources = studio.recipe.sources.count
-        Text(naming == .renaming ? "New name:" : "Save as:").font(Aqua.font()).foregroundStyle(.black).etched().fixedSize()
-        AquaField(label: "Name of the preset", text: $typed, startsFocused: true, onReturn: confirm)
+        Text(naming == .renaming ? "New name:" : "Save as:").typeset().inked(.label).etched().fixedSize()
+        LineField(label: "Name of the preset", text: $typed, startsFocused: true, onReturn: confirm)
             .frame(minWidth: 110, maxWidth: 200).layoutPriority(1)
         if naming == .saving {
-            if !studio.script.text.isEmpty { Toggle("With prompt", isOn: $withPrompt).toggleStyle(AquaCheckbox()).fixedSize() }
-            if sources > 0 { Toggle(sources == 1 ? "With source" : "With \(sources) sources", isOn: $withSources).toggleStyle(AquaCheckbox()).fixedSize() }
+            if !studio.script.text.isEmpty { Toggle("With prompt", isOn: $withPrompt).toggleStyle(Checkbox()).fixedSize() }
+            if sources > 0 { Toggle(sources == 1 ? "With source" : "With \(sources) sources", isOn: $withSources).toggleStyle(Checkbox()).fixedSize() }
         }
-        Button("Cancel", action: close).buttonStyle(AquaButton()).keyboardShortcut(.cancelAction).fixedSize()
+        Button("Cancel", action: close).buttonStyle(PushButton()).keyboardShortcut(.cancelAction).fixedSize()
         Button(naming == .renaming ? isTaken ? "Name Taken" : "Rename" : isTaken ? "Replace" : "Save", action: finish)
-            .buttonStyle(AquaButton(prominent: true)).disabled(!canFinish).fixedSize()
+            .buttonStyle(PushButton(prominent: true)).disabled(!canFinish).fixedSize()
             .onAppear {
                 wasWriting = NSApp.keyWindow?.firstResponder is PromptText.TextView
                 studio.findPresets()

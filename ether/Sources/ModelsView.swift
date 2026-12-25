@@ -3,6 +3,7 @@ import SwiftUI
 /// The window that installs and updates models. Nothing is downloaded until its button is pressed.
 struct ModelsView: View {
     @EnvironmentObject private var store: ModelStore
+    @Environment(\.theme) private var theme
 
     private static let about = [
         "medium": "Music and sound effects, up to 6:20",
@@ -17,20 +18,20 @@ struct ModelsView: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(spacing: 0) {
                 ForEach(Array(store.items.enumerated()), id: \.element.id) { i, item in
-                    row(item).background(i % 2 == 0 ? Color.white : Aqua.stripe)
+                    row(item).background(i % 2 == 0 ? theme.field : theme.stripe)
                 }
             }
             .frame(minHeight: 290, alignment: .top)
-            .background(Color.white)
-            .overlay(Inset())
+            .background(SurfaceView(.list))
+            .overlay(SurfaceView(.edge))
             HStack(spacing: 10) {
-                Button("Check for Updates") { store.check() }.buttonStyle(AquaButton(prominent: true)).disabled(store.work != nil)
-                Text(note).font(Aqua.font()).foregroundStyle(store.problem == nil ? .black : Color(hex: 0x8A1010)).etched().lineLimit(4)
+                Button("Check for Updates") { store.check() }.buttonStyle(PushButton(prominent: true)).disabled(store.work != nil)
+                Text(note).typeset(stressed: store.problem != nil).inked(store.problem == nil ? .label : .alert).etched().lineLimit(4)
                     .fixedSize(horizontal: false, vertical: true)       // the window grows if a message needs it
                 Spacer()
             }
             Text("Models are made by Stability AI and come from Hugging Face. When one is updated, its earlier version stays in the Hugging Face cache on this Mac.")
-                .font(Aqua.font(10)).foregroundStyle(Aqua.faint).etched().fixedSize(horizontal: false, vertical: true)
+                .typeset(10).inked(.faint).etched().fixedSize(horizontal: false, vertical: true)
         }
         .smallWindow("Models", width: 600)
         .onAppear { store.list() }
@@ -48,26 +49,26 @@ struct ModelsView: View {
     private func row(_ item: ModelStore.Item) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(ModelStore.title(item.name)).font(Aqua.font(12, bold: true))
-                Text(ModelsView.about[item.name] ?? "").font(Aqua.font(10)).foregroundStyle(.black.opacity(0.6))
+                Text(ModelStore.title(item.name)).typeset(12, bold: true)
+                Text(ModelsView.about[item.name] ?? "").typeset(10).inked(.text(0.6))
             }
             Spacer(minLength: 8)
             if store.work == .fetching(item.name) {
                 VStack(alignment: .trailing, spacing: 4) {
-                    AquaProgress(value: store.total > 0 ? store.done / store.total : 0).frame(width: 190)
-                    Text(progress).font(Aqua.font(10)).monospacedDigit().fixedSize()
+                    ProgressBar(value: store.total > 0 ? store.done / store.total : 0).frame(width: 190)
+                    Text(progress).typeset(10, side: .trailing).monospacedDigit().fixedSize()
                 }
-                Button("Stop") { store.cancel() }.buttonStyle(AquaButton()).frame(width: 84, alignment: .trailing)
+                Button("Stop") { store.cancel() }.buttonStyle(PushButton()).frame(width: 84, alignment: .trailing)
             } else {
-                Text(state(item)).font(Aqua.font()).foregroundStyle(.black.opacity(item.installed ? 0.85 : 0.6)).multilineTextAlignment(.trailing)
+                Text(state(item)).typeset(side: .trailing).inked(.text(item.installed ? 0.85 : 0.6)).multilineTextAlignment(.trailing)
                 Group {
-                    if let action = action(item) { Button(action) { store.fetch(item.name) }.buttonStyle(AquaButton()).disabled(store.work != nil) }
+                    if let action = action(item) { Button(action) { store.fetch(item.name) }.buttonStyle(PushButton()).disabled(store.work != nil) }
                     else { Color.clear }
                 }
                 .frame(width: 84, height: 22, alignment: .trailing)
             }
         }
-        .foregroundStyle(.black)
+        .inked(.text(1))
         .padding(.horizontal, 12).frame(height: 48)
     }
 
@@ -99,34 +100,25 @@ struct ModelsView: View {
     }
 }
 
-/// A blue progress bar in a white groove.
-struct AquaProgress: View {
+struct ProgressBar: View {
+    @Environment(\.theme) private var theme
     let value: Double
 
     var body: some View {
-        GeometryReader { space in
-            ZStack(alignment: .leading) {
-                Rectangle().fill(LinearGradient(colors: [Color(hex: 0xD5D5D5), .white], startPoint: .top, endPoint: .bottom))
-                Rectangle().fill(LinearGradient(stops: [.init(color: Tint.blue.top, location: 0), .init(color: Tint.blue.middle, location: 0.48),
-                                                        .init(color: Tint.blue.lower, location: 0.52), .init(color: Tint.blue.bottom, location: 1)], startPoint: .top, endPoint: .bottom))
-                    .frame(width: space.size.width * min(max(value, 0), 1))
-                Rectangle().strokeBorder(.black.opacity(0.45), lineWidth: 1)
-            }
-        }
-        .frame(height: 12)
-        .accessibilityElement()
-        .accessibilityLabel("Progress")
-        .accessibilityValue("\(Int(value * 100))%")
+        theme.control(.progress(min(max(value, 0), 1)), ControlState())
+            .frame(height: 12)
+            .accessibilityElement()
+            .accessibilityLabel("Progress")
+            .accessibilityValue("\(Int(value * 100))%")
     }
 }
 
 extension View {
-    /// Makes this the content of a metal window that is just as large as it needs to be.
+    /// Makes this the content of a window that is just as large as it needs to be.
     func smallWindow(_ title: String, width: CGFloat) -> some View {
         WholePoints { self.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 16).frame(width: width) }
-            .background { Metal().ignoresSafeArea() }
+            .background { SurfaceView(.window).ignoresSafeArea() }
             .overlay { GeometryReader { space in TitleBar(title: title).offset(y: -space.safeAreaInsets.top) } }
-            .preferredColorScheme(.light)
     }
 }
 
@@ -143,13 +135,13 @@ private struct WholePoints: Layout {
     }
 }
 
-/// The top of a metal window.
+/// The top of a window.
 struct TitleBar: View {
     let title: String
 
     var body: some View {
         ZStack {
-            Text(title).font(Aqua.font(13)).foregroundStyle(.black).etched()
+            Text(title).typeset(13, side: .center).inked(.heading).etched()
             HStack { TrafficLights(); Spacer() }.padding(.leading, 12)
         }
         .frame(height: 28)

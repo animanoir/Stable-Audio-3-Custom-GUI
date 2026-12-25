@@ -479,6 +479,21 @@ Plays each sound as soon as it's finished.
 - Off, when you share the desk with someone.
 - On, with Length 1: ask, hear, ask again. A conversation.
 
+## Theme
+key: theme
+How the app looks: its colours, its type and the shapes of the controls. Every control stays where it is and does the same. The change is immediate, in every window, also while a sound is playing.
+
+- One theme for making sounds, another for choosing them. Change over when you stop adding and start throwing away.
+- Write a prompt in each, without going back to the first. Which room made you write the stranger one?
+- Describe the window you're looking at as if it were an instrument, and generate that.
+- A rule for one evening: slow sounds in one theme, fast ones in the other.
+- Change it while a loop plays, and touch nothing else. Does it still sound the same?
+- Change it when you're stuck. The controls stay where they are, but you look at them again.
+- One theme for each folder of sounds, so that you see at once which piece you're in.
+- Let it be your clock: change it after every tenth sound, and take a break.
+- Two people, two themes: whoever sits down changes it, and answers the last sound in the list.
+- Take a picture of the window with the wave of your best sound in it. That's the cover.
+
 ## Prompt Only
 key: alone
 flag: --prompt

@@ -13,14 +13,7 @@ struct DeckView: View {
                     player.toggle()
                     NSApp.keyWindow?.makeFirstResponder(nil)        // from here on, Space plays and pauses
                 } label: {
-                    Gel(shape: Circle()).frame(width: 42, height: 42)
-                        .overlay {
-                            if player.isPlaying {
-                                HStack(spacing: 4) { Rectangle().frame(width: 5, height: 15); Rectangle().frame(width: 5, height: 15) }.foregroundStyle(.black.opacity(0.8))
-                            } else {
-                                Triangle().fill(.black.opacity(0.8)).frame(width: 15, height: 17).offset(x: 2)
-                            }
-                        }
+                    Hovering { ControlView(.play, isOn: player.isPlaying, isHovered: $0).frame(width: 42, height: 42) }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
@@ -28,39 +21,40 @@ struct DeckView: View {
                 .disabled(studio.current == nil)
 
                 ZStack {
-                    Screen()
+                    SurfaceView(.display)
                     Wave(sound: studio.current, parts: studio.parts, turns: player.turns, playing: player.isPlaying, studio: studio)
                         .padding(.horizontal, 10).padding(.vertical, 5)
                 }
             }
             HStack(spacing: 8) {
-                Toggle("Loop", isOn: $player.loops).toggleStyle(AquaCheckbox()).frame(width: 54, alignment: .leading)
-                Text("Part:").font(Aqua.font()).foregroundStyle(.black).etched()
+                Toggle("Loop", isOn: $player.loops).toggleStyle(Checkbox()).frame(width: 54, alignment: .leading)
+                Text("Part:").typeset().inked(.label).etched()
                 if studio.parts.count > 1 {
-                    Text("\(studio.parts.count) selected").font(Aqua.font()).foregroundStyle(.black).etched().frame(width: 150, alignment: .leading)
+                    Text("\(studio.parts.count) selected").typeset().inked(.label).etched().frame(width: 150, alignment: .leading)
                 } else {
                     NumberField(label: "Part starts at", value: edge(\.lowerBound), range: 0...length, decimals: 2, width: 54,
                                 live: { $0 < studio.parts.first?.upperBound ?? 0 })
-                    Text("to").font(Aqua.font()).foregroundStyle(.black).etched()
+                    Text("to").typeset().inked(.label).etched()
                     NumberField(label: "Part ends at", value: edge(\.upperBound), range: 0...length, decimals: 2, width: 54,
                                 live: { $0 > studio.parts.first?.lowerBound ?? .infinity })
-                    Text("s").font(Aqua.font()).foregroundStyle(.black).etched()
+                    Text("s").typeset().inked(.label).etched()
                 }
                 HintButton("region")
-                Text("Change:").font(Aqua.font()).foregroundStyle(.black).etched().padding(.leading, 14)
-                AquaSlider(label: "Change in the part", value: $studio.partChange, range: 0.05...1, usual: 1).frame(width: 110)
+                Text("Change:").typeset().inked(.label).etched().padding(.leading, 14)
+                Fader(label: "Change in the part", value: $studio.partChange, range: 0.05...1, usual: 1).frame(width: 110)
                 NumberField(label: "Change in the part", value: $studio.partChange, range: 0.05...1, scale: 100, width: 38)
-                Text("%").font(Aqua.font()).foregroundStyle(.black).etched()
+                Text("%").typeset().inked(.label).etched()
                 HintButton("regionchange")
                 Button(studio.parts.count > 1 ? "Redo Parts" : "Redo Part") { studio.generate(redo: true) }
-                    .buttonStyle(AquaButton(prominent: true)).padding(.leading, 8)
+                    .buttonStyle(PushButton(prominent: true)).padding(.leading, 8)
                     .disabled(studio.parts.isEmpty || studio.phase != .ready)
-                Button("Deselect") { studio.parts = [] }.buttonStyle(AquaButton()).disabled(studio.parts.isEmpty)
+                Button("Deselect") { studio.parts = [] }.buttonStyle(PushButton()).disabled(studio.parts.isEmpty)
                 Spacer(minLength: 0)
                 Button(studio.parts.isEmpty ? "Use as Source" : studio.parts.count == 1 ? "Use Part as Source" : "Use Parts as Sources") { studio.useCurrentAsSource() }
-                    .buttonStyle(AquaButton()).disabled(studio.current == nil)
+                    .buttonStyle(PushButton()).disabled(studio.current == nil)
             }
             .frame(height: 24)
+            .banded(above: 3, below: 3)
         }
     }
 
@@ -78,12 +72,6 @@ struct DeckView: View {
     }
 }
 
-struct Triangle: Shape {
-    func path(in r: CGRect) -> Path {
-        Path { $0.addLines([CGPoint(x: 0, y: 0), CGPoint(x: r.maxX, y: r.midY), CGPoint(x: 0, y: r.maxY)]); $0.closeSubpath() }
-    }
-}
-
 struct Wave: NSViewRepresentable {
     let sound: Sound?
     let parts: [ClosedRange<Double>]
@@ -92,12 +80,16 @@ struct Wave: NSViewRepresentable {
     let studio: Studio
 
     func makeNSView(context: Context) -> WaveSurface { WaveSurface(studio) }
-    func updateNSView(_ view: WaveSurface, context: Context) { view.show(sound, parts: parts, playing: playing) }
+    func updateNSView(_ view: WaveSurface, context: Context) {
+        view.theme = context.environment.theme
+        view.show(sound, parts: parts, playing: playing)
+    }
 }
 
 /// Click to jump, drag to select a part, hold Shift to add another one, drag an edge to adjust it.
 /// Core Animation moves the playhead by itself, so following the sound costs next to nothing.
 final class WaveSurface: NSView {
+    var theme = Theme.aqua { didSet { if theme.id != oldValue.id { dress() } } }
     private let studio: Studio
     private let title = CATextLayer(), readout = CATextLayer(), wave = CAShapeLayer(), heard = CAShapeLayer()
     private let cover = CALayer(), marks = CALayer(), head = CALayer(), ticks = CAShapeLayer(), figures = CALayer()
@@ -115,21 +107,16 @@ final class WaveSurface: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         for text in [title, readout] {
-            text.font = Aqua.nsFont(11, bold: text === title)
             text.fontSize = 11
-            text.foregroundColor = NSColor(Aqua.segment).cgColor
             text.truncationMode = .end
             text.actions = ["contents": NSNull()]           // new text replaces the old at once, without a fade
         }
         readout.alignmentMode = .right
-        wave.fillColor = NSColor(Aqua.segment).withAlphaComponent(0.42).cgColor
-        heard.fillColor = NSColor(Aqua.segment).cgColor
         cover.backgroundColor = .black
         heard.mask = cover
-        head.backgroundColor = NSColor(Color(hex: 0xB01010)).cgColor
-        ticks.strokeColor = NSColor(Aqua.segment).withAlphaComponent(0.55).cgColor
         ticks.lineWidth = 1
         for layer in [marks, wave, heard, ticks, figures, head, title, readout] { self.layer?.addSublayer(layer) }
+        dress()
         registerForDraggedTypes([.fileURL])
         setAccessibilityElement(true)
         setAccessibilityRole(.slider)
@@ -137,6 +124,21 @@ final class WaveSurface: NSView {
     }
 
     required init?(coder: NSCoder) { nil }
+
+    private func dress() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for text in [title, readout] {
+            text.font = theme.nsFont(11, bold: text === title)
+            text.foregroundColor = theme.ink(.display(1)).cg
+        }
+        wave.fillColor = theme.ink(.display(0.42)).cg
+        heard.fillColor = theme.ink(.display(1)).cg
+        ticks.strokeColor = theme.ink(.display(0.55)).cg
+        head.backgroundColor = theme.playhead.cg
+        CATransaction.commit()
+        arrange(everything: true)
+    }
 
     func show(_ sound: Sound?, parts: [ClosedRange<Double>], playing: Bool) {
         let fresh = sound?.id != self.sound?.id
@@ -204,12 +206,12 @@ final class WaveSurface: NSView {
         marks.sublayers = parts.map { part in
             let mark = CALayer()
             mark.frame = CGRect(x: x(part.lowerBound), y: field.minY, width: max(x(part.upperBound) - x(part.lowerBound), 1), height: field.height)
-            mark.backgroundColor = NSColor(Aqua.blue).withAlphaComponent(0.34).cgColor
-            mark.borderColor = NSColor(Aqua.blue).cgColor
+            mark.backgroundColor = theme.part.cg
+            mark.borderColor = theme.partEdge.cg
             mark.borderWidth = 1
             return mark
         }
-        let position = studio.player.position
+        let position = studio.player.position, now = CACurrentMediaTime()
         cover.bounds = CGRect(origin: .zero, size: field.size)
         cover.anchorPoint = CGPoint(x: 1, y: 0)
         cover.position = CGPoint(x: x(position), y: 0)
@@ -223,6 +225,7 @@ final class WaveSurface: NSView {
             run.fromValue = 0
             run.toValue = bounds.width
             run.duration = sound.seconds
+            run.beginTime = layer.convertTime(now, from: nil)       // drawing the rest can take a moment
             run.timeOffset = position
             run.repeatCount = .infinity         // looping, or until the player says it has finished
             layer.add(run, forKey: "run")
@@ -252,9 +255,9 @@ final class WaveSurface: NSView {
             lines.addLine(to: CGPoint(x: at, y: 4))
             let text = CATextLayer()
             text.string = step < 1 ? time.formatted(.number.precision(.fractionLength(0...2))) : clock(time)
-            text.font = Aqua.nsFont(9)
+            text.font = theme.nsFont(9)
             text.fontSize = 9
-            text.foregroundColor = NSColor(Aqua.segment).withAlphaComponent(0.8).cgColor
+            text.foregroundColor = theme.ink(.display(0.8)).cg
             text.contentsScale = window?.backingScaleFactor ?? 2
             text.frame = CGRect(x: at + 3, y: field.maxY + 2, width: 40, height: 12)
             text.isHidden = at + 26 > bounds.width

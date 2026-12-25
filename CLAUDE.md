@@ -90,7 +90,7 @@ Train on a `*-base` checkpoint (`train_lora.py` rejects others) and apply to the
 
 ## Ether (`ether/`)
 
-A native Mac app (SwiftUI + AppKit, early-2000s Mac look) over the MLX runtime. Build with `./ether/build.sh`; it needs only the Xcode command line tools, which is why views use `@Local` instead of `@State` (a macro in the macOS 27 SDK that needs full Xcode).
+A native Mac app (SwiftUI + AppKit) over the MLX runtime. Build with `./ether/build.sh`; it needs only the Xcode command line tools, which is why views use `@Local` instead of `@State` (a macro in the macOS 27 SDK that needs full Xcode).
 
 - `engine.py` speaks JSON lines with `Sources/Engine.swift` (the protocol is in its docstring), `pipeline.py` makes one sound, and `downloads.py` is the only thing that downloads: the engine sets `HF_HUB_OFFLINE`, because the runtime would fetch missing models unasked.
 - `pipeline.py` builds on names inside `optimized/mlx/scripts/sa3_gradio.py`, including private ones (`rt.*`), so renaming those breaks the app. For the settings both have, its samples are identical to `run_generation`'s, except when a sound starts from another one (see `falling`); keep it that way.
@@ -103,6 +103,7 @@ A native Mac app (SwiftUI + AppKit, early-2000s Mac look) over the MLX runtime. 
 - Anything that is dragged uses `MouseArea` or another AppKit view, not SwiftUI's `DragGesture`: it can't move the window by accident, and it can be tested by sending events to the window.
 - No SwiftUI animation or frequent `TimelineView` that never ends: each frame lays out the whole window. The playhead and the meters are Core Animation layers.
 - The main window holds what makes a sound, and all of it belongs to `Preset` (`Presets.swift`), which is used both for preset files and for what is remembered between launches. What belongs to the app goes into `Options` (`Options.swift`) and its window. A new field in `Source`, `Recipe`, `Preset` or `Options` also needs its line in that type's `init(from:)`, which falls back to the default, so older files keep working.
+- How it looks is up to a `Theme` (`Theme.swift`), a value handed on through the environment: colours, typefaces, and closures that draw every surface and control. The code that lays things out never asks which theme it is. A theme changes no size, place or word: a new one is one more value in `Theme.all`, where the first is the default. Compare the frames of every window with Aqua's after touching one.
 - Whatever replaces the prompt and the settings goes through `Studio.apply` and first keeps what was there in `previous`, so that it can be brought back.
 - The CPU meter reads each core (`host_processor_info`): macOS renews the total from `host_statistics` only a few times a second, which is too slow for the faster rates.
 - `Resources/Hints.md` holds the help tags. Every `HintButton("key")` needs an entry there with ten ideas.

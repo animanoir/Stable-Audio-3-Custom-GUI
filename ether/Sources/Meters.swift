@@ -8,7 +8,7 @@ struct Meters: NSViewRepresentable {
     let rate: Int                       // measurements a second
 
     func makeNSView(context: Context) -> MeterView { MeterView(studio) }
-    func updateNSView(_ view: MeterView, context: Context) { view.rate = rate }
+    func updateNSView(_ view: MeterView, context: Context) { (view.theme, view.rate) = (context.environment.theme, rate) }
     func sizeThatFits(_ size: ProposedViewSize, nsView: MeterView, context: Context) -> CGSize? { MeterView.size }
 }
 
@@ -24,6 +24,7 @@ final class MeterView: NSView {
     private let processorBars = CAShapeLayer(), graphicsBars = CAShapeLayer(), memoryCells = CAShapeLayer()
     private let processorText = CATextLayer(), graphicsText = CATextLayer(), memoryText = CATextLayer()
     var rate = 0 { didSet { if rate != oldValue { begin() } } }
+    var theme = Theme.aqua { didSet { if theme.id != oldValue.id { dress() } } }
 
     override var isFlipped: Bool { true }
     override var intrinsicContentSize: NSSize { MeterView.size }
@@ -34,27 +35,38 @@ final class MeterView: NSView {
         wantsLayer = true
         for (shape, box) in [(processorBars, box(0)), (graphicsBars, box(1)), (memoryCells, box(2))] {
             shape.frame = box
-            shape.fillColor = CGColor(red: 0.10, green: 0.85, blue: 0.16, alpha: 1)
             layer?.addSublayer(shape)
         }
         for (text, x) in [(processorText, 0), (graphicsText, 196), (memoryText, 392)] {
             text.frame = CGRect(x: x, y: 15, width: 56, height: 14)
-            text.font = Aqua.nsFont(10, bold: true)
             text.fontSize = 10
-            text.foregroundColor = .black
-            text.shadowColor = .white
-            text.shadowOpacity = 0.65
             text.shadowRadius = 0
             text.shadowOffset = CGSize(width: 0, height: 1)
             text.actions = ["contents": NSNull()]           // new text replaces the old at once, without a fade
             layer?.addSublayer(text)
         }
+        dress()
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel("Load of this Mac")
     }
 
     required init?(coder: NSCoder) { nil }
+
+    private func dress() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for shape in [processorBars, graphicsBars, memoryCells] { shape.fillColor = theme.bars.cg }
+        let etch = NSColor(theme.etch)
+        for text in [processorText, graphicsText, memoryText] {
+            text.font = theme.nsFont(10, bold: true)
+            text.foregroundColor = theme.ink(.label).cg
+            text.shadowColor = etch.withAlphaComponent(1).cgColor
+            text.shadowOpacity = Float(etch.alphaComponent)
+        }
+        CATransaction.commit()
+        needsDisplay = true
+    }
 
     /// Where the graphs are: processor, graphics, memory.
     private func box(_ i: Int) -> NSRect {
@@ -133,23 +145,16 @@ final class MeterView: NSView {
 
     private func cell(_ i: Int) -> CGRect { CGRect(x: 3 + CGFloat(i) * 4, y: 4, width: 3, height: 16) }
 
-    /// What never changes. The graphs look like the monitor in Utilities.
+    /// What never changes.
     override func draw(_ dirtyRect: NSRect) {
+        let glow = NSShadow()
+        glow.shadowColor = NSColor(theme.etch)
+        glow.shadowOffset = NSSize(width: 0, height: -1)
         for (name, x) in [("CPU", 0.0), ("GPU", 196), ("Memory", 392)] {
-            let glow = NSShadow()
-            glow.shadowColor = NSColor(white: 1, alpha: 0.65)
-            glow.shadowOffset = NSSize(width: 0, height: -1)
-            NSAttributedString(string: name, attributes: [.font: Aqua.nsFont(10), .foregroundColor: NSColor.black, .shadow: glow]).draw(at: NSPoint(x: x, y: 1))
+            NSAttributedString(string: name, attributes: [.font: theme.nsFont(10), .foregroundColor: NSColor(theme.ink(.label)), .shadow: glow]).draw(at: NSPoint(x: x, y: 1))
         }
-        for i in 0..<3 {
-            NSColor(white: 1, alpha: 0.6).setFill()
-            box(i).offsetBy(dx: 0, dy: 1).fill()
-            NSColor.black.setFill()
-            box(i).fill()
-            NSColor(red: 0.02, green: i < 2 ? 0.26 : 0.22, blue: 0.045, alpha: 1).setFill()
-            if i < 2 { for line in 1..<4 { NSRect(x: box(i).minX + 2, y: box(i).minY + CGFloat(line) * 6, width: box(i).width - 4, height: 0.5).fill() } }
-            else { for n in 0..<cells { cell(n).offsetBy(dx: box(i).minX, dy: box(i).minY).fill() } }
-        }
+        for i in 0..<2 { theme.paint(.graph, box(i), ControlState()) }
+        theme.paint(.cells((0..<cells).map { cell($0).offsetBy(dx: box(2).minX, dy: box(2).minY) }), box(2), ControlState())
     }
 
     // MARK: Measuring

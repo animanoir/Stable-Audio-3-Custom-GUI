@@ -5,6 +5,7 @@ import SwiftUI
 struct EtherApp: App {
     @NSApplicationDelegateAdaptor private var delegate: Delegate
     @StateObject private var studio = Studio()
+    private var theme: Theme { .named(studio.options.theme) }
 
     var body: some Scene {
         Window("Ether", id: "main") {
@@ -14,26 +15,26 @@ struct EtherApp: App {
                 .environmentObject(studio.status)
                 .environmentObject(studio.player)
                 .frame(minWidth: 1080, minHeight: 744)
+                .themed(theme)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1240, height: 820)
         .commands { MenuCommands(studio: studio) }
 
         Window("Models", id: "models") {
-            ModelsView().environmentObject(studio.store)
+            ModelsView().environmentObject(studio.store).themed(theme)
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
 
         Window("Options", id: "options") {
-            OptionsView().environmentObject(studio)
+            OptionsView().environmentObject(studio).themed(theme)
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
     }
 
     final class Delegate: NSObject, NSApplicationDelegate {
-        func applicationDidFinishLaunching(_ note: Notification) { NSApp.appearance = NSAppearance(named: .aqua) }
         func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     }
 }

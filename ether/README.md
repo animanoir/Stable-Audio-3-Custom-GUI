@@ -1,6 +1,6 @@
 # Ether
 
-A Mac app for improvising sounds with Stable Audio 3, made to look like a Mac from the early 2000s. SwiftUI and AppKit in front, the MLX runtime in `optimized/mlx` behind. Everything runs on your Mac.
+A Mac app for improvising sounds with Stable Audio 3. It has two looks: Metalheart, which is flat and technical, and Aqua, a Mac from the early 2000s. SwiftUI and AppKit in front, the MLX runtime in `optimized/mlx` behind. Everything runs on your Mac.
 
 ## Open it
 
@@ -24,7 +24,7 @@ The app needs this repository to stay on disk. If you move one of them, Ether as
 - **Blend.** The same five places, but the sounds come out as one. The slider beside each sets how much of it goes in, and Melt goes from hearing each of them to one new sound. It works without a prompt.
 - **Player.** Drag across the wave to select a part, hold Shift to add more parts, and press Redo Part. The rest of the sound stays as it was, and the result is a new sound: the old one stays in the list. You can also open any audio file here by dropping it.
 - **Sounds.** Everything you make, saved as WAV in `~/Music/Ether` or the folder you choose in Options. Click to play, drag into Ableton, and right-click to bring back the settings a sound was made with.
-- **Options…** What belongs to the app and not to a sound: how often the CPU and GPU meters measure (1 to 60 fps, or off), how long models stay in memory, where sounds are saved, and whether they play when they are ready.
+- **Options…** What belongs to the app and not to a sound: how often the CPU and GPU meters measure (1 to 60 fps, or off), how long models stay in memory, where sounds are saved, whether they play when they are ready, and the theme, Metalheart or Aqua. A theme changes how Ether looks, and nothing else.
 - **Question marks.** Each explains its control and suggests something to try. There are ten ideas for each, and every visit shows the next one. They are in `Resources/Hints.md`, to edit as you like.
 - **Models…** Installs models and checks for newer versions. Nothing is downloaded until you press a button there.
 
@@ -61,7 +61,7 @@ At the same `--init-noise-level`, Ether keeps far more of a source than the comm
 
 ## How it fits together
 
-`engine.py` is a long-lived process that speaks JSON lines with the app (`Sources/Engine.swift`). `pipeline.py` makes one sound, using the parts of `optimized/mlx/scripts/sa3_gradio.py`. `downloads.py` lists, checks and fetches models. `Sources/Studio.swift` holds the state of the app, and `Sources/Aqua.swift` the controls.
+`engine.py` is a long-lived process that speaks JSON lines with the app (`Sources/Engine.swift`). `pipeline.py` makes one sound, using the parts of `optimized/mlx/scripts/sa3_gradio.py`. `downloads.py` lists, checks and fetches models. `Sources/Studio.swift` holds the state of the app, and `Sources/Controls.swift` the controls. How all of it looks is up to the theme: `Sources/Theme.swift` says what a theme decides, and each one has a file of its own.
 
 A preset is a JSON file in `~/Music/Ether/Presets`, named after the preset, which can be copied, edited or sent to someone else. Sources and LoRAs are only named in it.
 

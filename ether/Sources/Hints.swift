@@ -43,12 +43,14 @@ struct HintButton: NSViewRepresentable {
     init(_ key: String) { self.key = key }
 
     func makeNSView(context: Context) -> HintDot { HintDot(key: key) }
-    func updateNSView(_ view: HintDot, context: Context) {}
+    func updateNSView(_ view: HintDot, context: Context) { view.theme = context.environment.theme }
     func sizeThatFits(_ size: ProposedViewSize, nsView: HintDot, context: Context) -> CGSize? { HintDot.size }
 }
 
 final class HintDot: NSView {
     static let size = CGSize(width: 15, height: 16)
+    var theme = Theme.aqua { didSet { if theme.id != oldValue.id { dress() } } }
+    private var isHovered = false { didSet { needsDisplay = true } }
     private let key: String
     private var opening: DispatchWorkItem?
 
@@ -73,28 +75,31 @@ final class HintDot: NSView {
     private var circle: NSRect { NSRect(x: 0.5, y: 1.5, width: 14, height: 14) }
 
     override func draw(_ dirtyRect: NSRect) {
-        let shape = NSBezierPath(ovalIn: circle.insetBy(dx: 0.5, dy: 0.5)), tint = Tint.clear
-        NSGradient(colors: [tint.top, tint.middle, tint.lower, tint.bottom].map(NSColor.init), atLocations: [0, 0.48, 0.52, 1], colorSpace: .sRGB)?.draw(in: shape, angle: -90)
-        NSColor(tint.edge).setStroke()
-        shape.stroke()
-        let sign = NSAttributedString(string: "?", attributes: [.font: Aqua.nsFont(10, bold: true), .foregroundColor: NSColor(white: 0.2, alpha: 1)])
-        sign.draw(at: NSPoint(x: circle.midX - sign.size().width / 2, y: circle.midY - sign.size().height / 2 + 0.5))
+        theme.paint(.help, circle, ControlState(isFocused: window?.firstResponder === self, isHovered: isHovered))
+    }
+
+    private func dress() {
+        focusRingType = theme.ring == nil ? .default : .none
+        needsDisplay = true
     }
 
     override func mouseEntered(with event: NSEvent) {
+        isHovered = true
         let work = DispatchWorkItem { [weak self] in self?.show() }     // not when it only passes over
         opening = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
     }
 
     override func mouseExited(with event: NSEvent) {
+        isHovered = false
         opening?.cancel()
         HintTag.shared.hide()
     }
 
     override func mouseDown(with event: NSEvent) { show() }
     override func accessibilityPerformPress() -> Bool { show(); return true }
-    override func resignFirstResponder() -> Bool { HintTag.shared.hide(); return true }
+    override func becomeFirstResponder() -> Bool { needsDisplay = true; return true }
+    override func resignFirstResponder() -> Bool { HintTag.shared.hide(); needsDisplay = true; return true }
 
     override func keyDown(with event: NSEvent) {
         switch event.charactersIgnoringModifiers {
@@ -117,23 +122,23 @@ final class HintDot: NSView {
     }
 }
 
-/// The yellow tag itself: a small window of its own, so that it is never cut off.
+/// The tag itself: a small window of its own, so that it is never cut off.
 final class HintTag {
     static let shared = HintTag()
     private(set) var panel: NSPanel?
 
-    func show(_ hint: Hint, turn: Int, beside view: NSView) {
+    func show(_ hint: Hint, turn: Int, beside view: HintDot) {
         guard let parent = view.window else { return }
         hide()
         let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        let content = NSHostingView(rootView: Face(hint: hint, turn: turn))
+        let content = NSHostingView(rootView: Face(hint: hint, turn: turn).environment(\.theme, view.theme))
         panel.contentView = content
         panel.setContentSize(content.fittingSize)
         panel.isReleasedWhenClosed = false
         panel.ignoresMouseEvents = true
         panel.hasShadow = true
-        panel.backgroundColor = NSColor(Face.paper)
-        panel.appearance = NSAppearance(named: .aqua)
+        panel.backgroundColor = NSColor(view.theme.paper)
+        panel.appearance = view.theme.appearance
         panel.animationBehavior = .none
 
         let dot = parent.convertToScreen(view.convert(view.bounds, to: nil)), size = panel.frame.size
@@ -154,30 +159,29 @@ final class HintTag {
     }
 
     struct Face: View {
-        static let paper = Color(hex: 0xFFFFCC)
+        @Environment(\.theme) private var theme
         let hint: Hint
         let turn: Int
 
         var body: some View {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(hint.title).font(Aqua.font(11, bold: true))
+                    Text(hint.title).typeset(11, bold: true)
                     Spacer(minLength: 12)
-                    Text(hint.flag).font(.custom("Monaco", fixedSize: 9)).foregroundStyle(.black.opacity(0.6))
+                    Text(hint.flag).font(.custom(theme.code, fixedSize: 9)).inked(.tag(0.6))        // a theme's may not be wider
                 }
-                Text(hint.text).lineSpacing(2)
+                Text(hint.text).typeset().lineSpacing(2)
                 if hint.ideas.indices.contains(turn) {
-                    Rectangle().fill(.black.opacity(0.18)).frame(height: 1)
-                    Text("Try this").font(Aqua.font(11, bold: true))
-                    Text(hint.ideas[turn]).lineSpacing(2)
-                    Text("Idea \(turn + 1) of \(hint.ideas.count). Click for the next one.").font(Aqua.font(9)).foregroundStyle(.black.opacity(0.55))
+                    Rectangle().fill(theme.hairline).frame(height: 1)
+                    Text("Try this").typeset(11, bold: true)
+                    Text(hint.ideas[turn]).typeset().lineSpacing(2)
+                    Text("Idea \(turn + 1) of \(hint.ideas.count). Click for the next one.").typeset(9).inked(.tag(0.55))
                 }
             }
-            .font(Aqua.font(11)).foregroundStyle(.black)
+            .inked(.tag(1))
             .fixedSize(horizontal: false, vertical: true)
             .padding(10).frame(width: 318, alignment: .leading)
-            .background(Face.paper)
-            .overlay(Rectangle().strokeBorder(.black.opacity(0.35), lineWidth: 0.5))
+            .background(SurfaceView(.tag))
         }
     }
 }

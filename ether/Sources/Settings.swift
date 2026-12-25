@@ -9,7 +9,7 @@ struct Setting<Content: View>: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(name + ":").font(Aqua.font()).foregroundStyle(.black).etched()
+            Text(name + ":").typeset(side: .trailing).inked(.label).etched()
                 .lineLimit(1).frame(width: width, alignment: .trailing)
             content.frame(maxWidth: .infinity, alignment: .leading)
             HintButton(hint)
@@ -32,9 +32,9 @@ struct Dial: View {
 
     var body: some View {
         HStack(spacing: 7) {
-            AquaSlider(label: label, value: $value, range: range, step: step, log: log, usual: usual)
+            Fader(label: label, value: $value, range: range, step: step, log: log, usual: usual)
             NumberField(label: label, value: $value, range: range, decimals: decimals, scale: scale, width: 46)
-            Text(unit).font(Aqua.font()).foregroundStyle(.black).etched().frame(width: 12, alignment: .leading)
+            Text(unit).typeset().inked(.label).etched().frame(width: 12, alignment: .leading)
         }
     }
 }
@@ -47,7 +47,7 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            AquaTabs(names: ["Main", "Advanced", "LoRA"], selection: $tab)
+            Tabs(names: ["Main", "Advanced", "LoRA"], selection: $tab)
             VStack(spacing: 3) {
                 switch tab {
                 case 0: main
@@ -57,21 +57,21 @@ struct SettingsView: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10).padding(.vertical, 10)
-            .background(Tray())
+            .background(SurfaceView(.tray))
         }
     }
 
     @ViewBuilder private var main: some View {
         Setting(name: "Model", hint: "model") {
-            AquaPopup(label: "Model", selection: Binding(get: { studio.recipe.model }, set: studio.choose(model:)),
-                      options: ModelStore.names.map { ($0, ModelStore.title($0) + (studio.installed.contains($0) ? "" : " (not installed)")) })
+            Popup(label: "Model", selection: Binding(get: { studio.recipe.model }, set: studio.choose(model:)),
+                  options: ModelStore.names.map { ($0, ModelStore.title($0) + (studio.installed.contains($0) ? "" : " (not installed)")) })
         }
         Setting(name: "Length", hint: "length") {
             Dial(label: "Length", value: Binding(get: { studio.recipe.seconds }, set: studio.setLength), range: 0.5...studio.longest,
                  step: { $0 < 10 ? 0.1 : $0 < 60 ? 0.5 : $0 < 120 ? 1 : 5 }, log: true, usual: 12, decimals: 2, unit: "s")
         }
         HStack {
-            Toggle("Fit to the sources", isOn: $studio.fits).toggleStyle(AquaCheckbox())
+            Toggle("Fit to the sources", isOn: $studio.fits).toggleStyle(Checkbox())
                 .disabled(studio.recipe.used.isEmpty)
             Spacer()
         }
@@ -83,11 +83,11 @@ struct SettingsView: View {
         Setting(name: "Guidance", hint: "guidance") {
             Dial(label: "Guidance", value: $studio.recipe.guidance, range: -2...10, step: { _ in 0.1 }, usual: studio.recipe.isBase ? 7 : 1, decimals: 2)
         }
-        Setting(name: "Avoid", hint: "avoid") { AquaField(label: "Avoid", text: $studio.recipe.negative) }
+        Setting(name: "Avoid", hint: "avoid") { LineField(label: "Avoid", text: $studio.recipe.negative) }
         if studio.recipe.guidance == 1, !studio.recipe.negative.isEmpty {
             HStack(spacing: 8) {
-                Text("Not used at Guidance 1.").font(Aqua.font(10)).foregroundStyle(Color(hex: 0x8A1010)).etched()
-                Button("Use 3") { studio.recipe.guidance = 3 }.buttonStyle(AquaButton(size: 10))
+                Text("Not used at Guidance 1.").typeset(10, stressed: true).inked(.alert).etched()
+                Button("Use 3") { studio.recipe.guidance = 3 }.buttonStyle(PushButton(size: 10))
                 Spacer()
             }
             .padding(.leading, 112).frame(height: 22)
@@ -96,7 +96,7 @@ struct SettingsView: View {
             HStack(spacing: 10) {
                 NumberField(label: "Seed", value: Binding(get: { Double(studio.seed) }, set: { studio.seed = Int($0); studio.keepsSeed = true }),
                             range: 0...4_294_967_000, width: 84)
-                Toggle("Keep", isOn: $studio.keepsSeed).toggleStyle(AquaCheckbox())
+                Toggle("Keep", isOn: $studio.keepsSeed).toggleStyle(Checkbox())
             }
         }
         Setting(name: "Variations", hint: "variations") {
@@ -106,7 +106,7 @@ struct SettingsView: View {
 
     @ViewBuilder private var advanced: some View {
         Setting(name: "Sampler", hint: "sampler") {
-            AquaPopup(label: "Sampler", selection: $studio.recipe.sampler, options: [
+            Popup(label: "Sampler", selection: $studio.recipe.sampler, options: [
                 ("auto", studio.recipe.isBase ? "Automatic (Euler)" : "Automatic (Ping-pong)"),
                 ("pingpong", "Ping-pong"), ("euler", "Euler"), ("rk4", "RK4"), ("dpmpp", "DPM++"),
             ])
@@ -123,21 +123,21 @@ struct SettingsView: View {
             Dial(label: "Tail room", value: $studio.recipe.room, range: 0...30, step: { _ in 0.5 }, usual: 0, decimals: 1, unit: "s")
         }
         Setting(name: "Decoder", hint: "decoder") {
-            AquaPopup(label: "Decoder", selection: $studio.recipe.decoder, options: [
+            Popup(label: "Decoder", selection: $studio.recipe.decoder, options: [
                 ("auto", studio.recipe.model.hasPrefix("medium") ? "Automatic (SAME-L)" : "Automatic (SAME-S)"), ("same-l", "SAME-L"), ("same-s", "SAME-S"),
             ])
         }
         Setting(name: "Precision", hint: "precision") {
-            AquaPopup(label: "Precision", selection: $studio.recipe.precision, options: [("fp16", "fp16"), ("fp32", "fp32")])
+            Popup(label: "Precision", selection: $studio.recipe.precision, options: [("fp16", "fp16"), ("fp32", "fp32")])
         }
         HStack(spacing: 8) {
-            Toggle("Decode in pieces", isOn: $studio.recipe.chunks).toggleStyle(AquaCheckbox()).padding(.leading, 112)
+            Toggle("Decode in pieces", isOn: $studio.recipe.chunks).toggleStyle(Checkbox()).padding(.leading, 112)
             Spacer()
             HintButton("chunks")
         }
         .frame(height: 22)
         HStack {
-            Button("Use Default Settings") { studio.useDefaults() }.buttonStyle(AquaButton())
+            Button("Use Default Settings") { studio.useDefaults() }.buttonStyle(PushButton())
             Spacer()
         }
         .padding(.leading, 112).padding(.top, 6)
@@ -154,9 +154,9 @@ struct LoraView: View {
                 VStack(spacing: 1) {
                     HStack(spacing: 8) {
                         Text(studio.recipe.loras[i].url.deletingPathExtension().lastPathComponent)
-                            .font(Aqua.font(11, bold: true)).foregroundStyle(.black).etched().lineLimit(1).truncationMode(.middle)
+                            .typeset(11, bold: true).inked(.heading).etched().lineLimit(1).truncationMode(.middle)
                         Spacer()
-                        Button("Remove") { studio.recipe.loras.remove(at: i) }.buttonStyle(AquaButton(size: 10))
+                        Button("Remove") { studio.recipe.loras.remove(at: i) }.buttonStyle(PushButton(size: 10))
                     }
                     Setting(name: "Strength", hint: "lorastrength", width: 60) {
                         Dial(label: "Strength", value: bind(i, \.strength, 1), range: 0...2, step: { _ in 0.05 }, usual: 1, decimals: 2)
@@ -165,24 +165,24 @@ struct LoraView: View {
                         HStack(spacing: 7) {
                             NumberField(label: "First step", value: Binding(get: { Double(bind(i, \.first, 1).wrappedValue) }, set: { bind(i, \.first, 1).wrappedValue = Int($0) }),
                                         range: 1...Double(studio.recipe.steps), width: 38)
-                            Text("to").font(Aqua.font()).foregroundStyle(.black).etched()
+                            Text("to").typeset().inked(.label).etched()
                             NumberField(label: "Last step", value: Binding(get: { last(i) }, set: { bind(i, \.last, 0).wrappedValue = Int($0) >= studio.recipe.steps ? 0 : Int($0) }),
                                         range: 1...Double(studio.recipe.steps), width: 38)
-                            Text("of \(studio.recipe.steps)").font(Aqua.font()).foregroundStyle(.black).etched()
+                            Text("of \(studio.recipe.steps)").typeset().inked(.label).etched()
                         }
                     }
                 }
                 .padding(.bottom, 4)
             }
             HStack(spacing: 8) {
-                Button("Add LoRA…") { studio.chooseLoras() }.buttonStyle(AquaButton())
+                Button("Add LoRA…") { studio.chooseLoras() }.buttonStyle(PushButton())
                     .disabled(studio.recipe.loras.count >= Studio.mostLoras)
                 Spacer()
                 HintButton("lora")
             }
             if studio.recipe.loras.isEmpty {
                 Text("Add-ons trained on a sound or a style. Drop up to three .safetensors files here. They have to be made for the chosen model, or for its Base version.")
-                    .font(Aqua.font()).foregroundStyle(Aqua.faint).etched().lineSpacing(2)
+                    .typeset().inked(.faint).etched().lineSpacing(2)
             }
             Spacer(minLength: 0)
         }

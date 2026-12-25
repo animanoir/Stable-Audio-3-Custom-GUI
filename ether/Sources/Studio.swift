@@ -49,7 +49,7 @@ final class Studio: ObservableObject {
     @Published var previous: (state: Preset, preset: ActivePreset?)?        // what was here before the last one
 
     let script = Script(), status = Status(), player = Player(), store = ModelStore()
-    let engine = Engine()
+    private let engine = Engine()
     private var limits: [String: Double] = [:]
     private var resting = false                                 // the engine has given its memory back
     private var stale = false                                   // a model was installed since it started

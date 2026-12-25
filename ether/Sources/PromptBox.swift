@@ -4,6 +4,7 @@ import SwiftUI
 /// The text of the prompt. Its lower right corner can be dragged, and then it grows over the rest of the window.
 struct PromptBox: View {
     @EnvironmentObject private var script: Script
+    @Environment(\.theme) private var theme
     let place: CGSize               // the size it has in the window
     let limit: CGSize               // the largest it can be drawn out to
     @Local private var wanted: CGSize?
@@ -20,47 +21,38 @@ struct PromptBox: View {
             HStack(spacing: 0) {
                 if let tokens = script.tokens {
                     Text(tokens > 256 ? "\(tokens) tokens. The model reads 256, so the grey part is ignored." : "\(tokens) of 256 tokens")
-                        .foregroundStyle(tokens > 256 ? Color(hex: 0xA31515) : .black.opacity(0.6))
+                        .typeset(9, stressed: tokens > 256).inked(tokens > 256 ? .tooLong : .text(0.6))
                 }
                 Spacer(minLength: 0)
                 grip
             }
-            .font(Aqua.font(9))
             .padding(.leading, 8).frame(height: 16)
-            .background(LinearGradient(colors: [Color(hex: 0xF7F7F7), Color(hex: 0xDFDFDF)], startPoint: .top, endPoint: .bottom))
-            .overlay(alignment: .top) { Rectangle().fill(.black.opacity(0.18)).frame(height: 1) }
+            .background(SurfaceView(.footer))
         }
         .padding(1)
-        .background(Rectangle().fill(.white).shadow(color: .black.opacity(size == place ? 0 : 0.45), radius: 14, y: 7))
-        .overlay(Inset())
+        .background(SurfaceView(.box(isRaised: size != place)))
+        .overlay(SurfaceView(.edge))
         .frame(width: size.width, height: size.height)
     }
 
     private var grip: some View {
-        Path { path in
-            for i in 0..<3 {
-                let d = CGFloat(i) * 4 + 3
-                path.move(to: CGPoint(x: 13, y: 13 - d))
-                path.addLine(to: CGPoint(x: 13 - d, y: 13))
+        theme.control(.grip, ControlState())
+            .frame(width: 15, height: 15)
+            .overlay {
+                MouseArea(cursor: corner) { phase, _, moved in
+                    if phase == .down { grabbed = size }
+                    guard let grabbed, moved != .zero else { return }
+                    wanted = CGSize(width: grabbed.width + moved.width, height: grabbed.height + moved.height)
+                    if phase == .up { wanted = size.width < place.width + 12 && size.height < place.height + 12 ? nil : size }
+                } onDoubleClick: { toggle() }
+                .frame(width: 22, height: 18)
             }
-        }
-        .stroke(.black.opacity(0.5), lineWidth: 1)
-        .frame(width: 15, height: 15)
-        .overlay {
-            MouseArea(cursor: corner) { phase, _, moved in
-                if phase == .down { grabbed = size }
-                guard let grabbed, moved != .zero else { return }
-                wanted = CGSize(width: grabbed.width + moved.width, height: grabbed.height + moved.height)
-                if phase == .up { wanted = size.width < place.width + 12 && size.height < place.height + 12 ? nil : size }
-            } onDoubleClick: { toggle() }
-            .frame(width: 22, height: 18)
-        }
-        .help("Drag to make the box larger. Double-click for the size of before.")
-        .accessibilityElement()
-        .accessibilityLabel("Resize the prompt box")
-        .accessibilityHint("Makes the prompt box larger or gives it back its size")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { toggle() }
+            .help("Drag to make the box larger. Double-click for the size of before.")
+            .accessibilityElement()
+            .accessibilityLabel("Resize the prompt box")
+            .accessibilityHint("Makes the prompt box larger or gives it back its size")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { toggle() }
     }
 
     private var corner: NSCursor {
@@ -78,10 +70,23 @@ struct PromptText: NSViewRepresentable {
     let isLarge: Bool
     let shrink: () -> Void
 
-    private static let style: [NSAttributedString.Key: Any] = [.font: Aqua.nsFont(13), .foregroundColor: NSColor.black]
-
     final class TextView: NSTextView {
         var onEscape: (() -> Void)?
+        var theme = Theme.aqua { didSet { if theme.id != oldValue.id { dress() } } }
+        private static let selection = NSTextView().selectedTextAttributes      // as macOS has it
+
+        /// None of this is a change of the text: there is nothing to undo, and the cursor stays where it is.
+        func dress() {
+            font = theme.nsFont(13)
+            textColor = NSColor(theme.ink(.text(1)))
+            insertionPointColor = NSColor(theme.ring ?? theme.ink(.text(1)))
+            selectedTextAttributes = theme.ring.map { [.backgroundColor: NSColor($0.opacity(0.24))] } ?? TextView.selection
+            typingAttributes = style
+            (enclosingScrollView?.verticalScroller as? Scroller)?.theme = theme
+            needsDisplay = true
+        }
+
+        var style: [NSAttributedString.Key: Any] { [.font: theme.nsFont(13), .foregroundColor: NSColor(theme.ink(.text(1)))] }
 
         /// Escape gives the box its size back. It never completes words, which it would do by default.
         override func cancelOperation(_ sender: Any?) { onEscape?() }
@@ -103,7 +108,7 @@ struct PromptText: NSViewRepresentable {
         override func draw(_ dirtyRect: NSRect) {
             super.draw(dirtyRect)
             guard string.isEmpty else { return }
-            let text = NSAttributedString(string: "Describe a sound", attributes: [.font: Aqua.nsFont(13), .foregroundColor: NSColor(white: 0.55, alpha: 1)])
+            let text = NSAttributedString(string: "Describe a sound", attributes: [.font: theme.nsFont(13), .foregroundColor: NSColor(theme.ink(.placeholder))])
             text.draw(at: NSPoint(x: textContainerInset.width + 5, y: textContainerInset.height))
         }
     }
@@ -127,10 +132,6 @@ struct PromptText: NSViewRepresentable {
         container.widthTracksTextView = true
         let view = TextView(frame: NSRect(x: 0, y: 0, width: 100, height: 100), textContainer: container)
         view.delegate = context.coordinator
-        view.font = Aqua.nsFont(13)
-        view.typingAttributes = PromptText.style
-        view.textColor = .black
-        view.insertionPointColor = .black
         view.drawsBackground = false
         view.textContainerInset = NSSize(width: 4, height: 7)
         view.autoresizingMask = .width
@@ -154,26 +155,28 @@ struct PromptText: NSViewRepresentable {
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
         scroll.scrollerStyle = .legacy
-        scroll.verticalScroller = AquaScroller()
+        scroll.verticalScroller = Scroller()
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.documentView = view
+        view.dress()
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let view = scroll.documentView as? TextView else { return }
         view.onEscape = isLarge ? shrink : nil
+        view.theme = context.environment.theme
         if view.string != script.text { replace(view, with: script.text) }
         let all = NSRange(location: 0, length: (view.string as NSString).length)
         view.layoutManager?.removeTemporaryAttribute(.foregroundColor, forCharacterRange: all)
         if let cut = script.cut, cut < all.length {
-            view.layoutManager?.addTemporaryAttribute(.foregroundColor, value: NSColor(white: 0.66, alpha: 1), forCharacterRange: NSRange(location: cut, length: all.length - cut))
+            view.layoutManager?.addTemporaryAttribute(.foregroundColor, value: NSColor(view.theme.ink(.ignored)), forCharacterRange: NSRange(location: cut, length: all.length - cut))
         }
     }
 
     /// Changes only what differs, as if it had been typed, so that it can be undone.
-    private func replace(_ view: NSTextView, with text: String) {
+    private func replace(_ view: TextView, with text: String) {
         let old = view.string as NSString, new = text as NSString
         var head = 0, tail = 0
         while head < min(old.length, new.length), old.character(at: head) == new.character(at: head) { head += 1 }
@@ -181,7 +184,7 @@ struct PromptText: NSViewRepresentable {
         let range = NSRange(location: head, length: old.length - head - tail), piece = new.substring(with: NSRange(location: head, length: new.length - head - tail))
         view.breakUndoCoalescing()
         if view.shouldChangeText(in: range, replacementString: piece) {
-            view.textStorage?.replaceCharacters(in: range, with: NSAttributedString(string: piece, attributes: PromptText.style))
+            view.textStorage?.replaceCharacters(in: range, with: NSAttributedString(string: piece, attributes: view.style))
             view.didChangeText()
         }
     }
@@ -194,24 +197,24 @@ struct TagBar: View {
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
             column("Track type", "type") {
-                AquaPopup(label: "Track type", selection: tag(.type), options: [("", "Not set"), ("Music", "Music"), ("Instrument", "Instrument"), ("SFX", "Sound effect")])
+                Popup(label: "Track type", selection: tag(.type), options: [("", "Not set"), ("Music", "Music"), ("Instrument", "Instrument"), ("SFX", "Sound effect")])
             }
             .frame(width: 112)
             column("Voices", "vocals") {
                 Toggle("Instrumental", isOn: Binding(get: { tag(.vocals).wrappedValue.lowercased() == "instrumental" },
                                                      set: { tag(.vocals).wrappedValue = $0 ? "Instrumental" : "" }))
-                    .toggleStyle(AquaCheckbox()).frame(height: 20)
+                    .toggleStyle(Checkbox()).frame(height: 20)
             }
             .frame(width: 96)
             column("Format", "format") {
-                AquaPopup(label: "Format", selection: tag(.format),
-                          options: [("", "Not set")] + ["Solo", "Duo", "Trio", "Band", "Choir", "Orchestra"].map { ($0, $0) })
+                Popup(label: "Format", selection: tag(.format),
+                      options: [("", "Not set")] + ["Solo", "Duo", "Trio", "Band", "Choir", "Orchestra"].map { ($0, $0) })
             }
             .frame(width: 98)
-            column("Genre", "genre") { AquaField(label: "Genre", text: tag(.genre)) }
-            column("Instruments", "instruments") { AquaField(label: "Instruments", text: tag(.instruments)) }
-            column("Moods", "moods") { AquaField(label: "Moods", text: tag(.moods)) }
-            column("BPM", "tempo") { AquaField(label: "Beats per minute", text: tempo, alignment: .trailing) }.frame(width: 52)
+            column("Genre", "genre") { LineField(label: "Genre", text: tag(.genre)) }
+            column("Instruments", "instruments") { LineField(label: "Instruments", text: tag(.instruments)) }
+            column("Moods", "moods") { LineField(label: "Moods", text: tag(.moods)) }
+            column("BPM", "tempo") { LineField(label: "Beats per minute", text: tempo, alignment: .trailing) }.frame(width: 52)
         }
     }
 
@@ -230,7 +233,7 @@ struct TagBar: View {
     private func column(_ name: String, _ hint: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 5) {
-                Text(name).font(Aqua.font(10)).foregroundStyle(.black).etched().fixedSize()
+                Text(name).typeset(10).inked(.label).etched().fixedSize()
                 HintButton(hint)
             }
             content()

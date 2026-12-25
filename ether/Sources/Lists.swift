@@ -6,7 +6,19 @@ class StripedTable: NSTableView {
     var onDelete: () -> Void = {}
     var onOpen: () -> Void = {}
     var stripesBelow = true
+    var theme = Theme.aqua { didSet { if theme.id != oldValue.id { dress() } } }
     private(set) var pressedOn = -1         // the row that was selected before the mouse was pressed
+
+    /// The rows that are there already. The ones that are made later ask the table.
+    private func dress() {
+        backgroundColor = NSColor(theme.field)
+        (enclosingScrollView?.verticalScroller as? Scroller)?.theme = theme
+        enumerateAvailableRowViews { row, _ in
+            (row as? StripedRow)?.theme = self.theme
+            (row.view(atColumn: 0) as? SoundCell)?.theme = self.theme
+        }
+        needsDisplay = true
+    }
 
     override func mouseDown(with event: NSEvent) {
         pressedOn = selectedRowIndexes.count == 1 ? selectedRow : -1
@@ -29,7 +41,7 @@ class StripedTable: NSTableView {
         let scroll = NSScrollView()
         scroll.documentView = kind
         scroll.scrollerStyle = .legacy
-        scroll.verticalScroller = AquaScroller()
+        scroll.verticalScroller = Scroller()
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.borderType = .noBorder
@@ -37,10 +49,10 @@ class StripedTable: NSTableView {
     }
 
     override func drawBackground(inClipRect clip: NSRect) {
-        NSColor.white.setFill()
+        NSColor(theme.field).setFill()
         clip.fill()
         guard stripesBelow else { return }
-        NSColor(Aqua.stripe).setFill()
+        NSColor(theme.stripe).setFill()
         for row in Int(clip.minY / rowHeight)...Int(clip.maxY / rowHeight) where row % 2 == 1 {
             NSRect(x: clip.minX, y: CGFloat(row) * rowHeight, width: clip.width, height: rowHeight).intersection(clip).fill()
         }
@@ -56,24 +68,23 @@ class StripedTable: NSTableView {
 }
 
 final class StripedRow: NSTableRowView {
+    var theme: Theme { didSet { needsDisplay = true } }
     private let tinted: Bool
 
-    init(_ row: Int) {
+    init(_ row: Int, in table: NSTableView) {
         tinted = row % 2 == 1
+        theme = (table as? StripedTable)?.theme ?? .aqua
         super.init(frame: .zero)
     }
 
     required init?(coder: NSCoder) { nil }
 
     override func drawBackground(in dirtyRect: NSRect) {
-        (tinted ? NSColor(Aqua.stripe) : .white).setFill()
+        NSColor(tinted ? theme.stripe : theme.field).setFill()
         dirtyRect.fill()
     }
 
-    override func drawSelection(in dirtyRect: NSRect) {
-        let colors = isEmphasized ? [NSColor(Color(hex: 0x6CA0E6)), NSColor(Color(hex: 0x2F68CC))] : [NSColor(white: 0.80, alpha: 1), NSColor(white: 0.70, alpha: 1)]
-        NSGradient(colors: colors)?.draw(in: bounds, angle: 90)
-    }
+    override func drawSelection(in dirtyRect: NSRect) { theme.paint(.selection, bounds, ControlState(isOn: isEmphasized)) }
 
     override var interiorBackgroundStyle: NSView.BackgroundStyle { isSelected && isEmphasized ? .emphasized : .normal }
 }
@@ -86,51 +97,48 @@ class SoundCell: NSTableCellView {
     var peaks: [Float]? { didSet { needsDisplay = true } }
     var isEmptySlot = false { didSet { needsDisplay = true } }
     var trailing: CGFloat = 8               // room kept free on the right
+    var theme = Theme.aqua { didSet { if theme.id != oldValue.id { needsDisplay = true } } }
     override var isFlipped: Bool { true }
     override var backgroundStyle: NSView.BackgroundStyle { didSet { needsDisplay = true } }
 
     override func draw(_ dirtyRect: NSRect) {
-        let light = backgroundStyle == .emphasized, ink = light ? NSColor.white : .black
+        let isSelected = backgroundStyle == .emphasized
+        func ink(_ strength: Double) -> Ink { isSelected ? .selected(strength) : .text(strength) }
         var x: CGFloat = 8
         if let number {
-            draw(number, font: Aqua.nsFont(12, bold: true), color: ink.withAlphaComponent(isEmptySlot ? 0.28 : 0.75), at: x, y: bounds.midY - 8, width: 16)
+            draw(number, 12, bold: true, ink(isEmptySlot ? 0.28 : 0.75), at: x, y: bounds.midY - 8, width: 16)
             x += 18
         }
         if isEmptySlot {
-            draw(name, font: Aqua.nsFont(11), color: ink.withAlphaComponent(0.45), at: x, y: bounds.midY - 7.5, width: bounds.width - x - trailing)
+            draw(name, 11, ink(0.45), at: x, y: bounds.midY - 7.5, width: bounds.width - x - trailing)
             return
         }
         let height = min(bounds.height - 12, 30).rounded(), tile = NSRect(x: x, y: (bounds.midY - height / 2).rounded(), width: 46, height: height)
-        SoundCell.picture(peaks ?? [], in: tile)
+        picture(peaks ?? [], in: tile)
         x = tile.maxX + 8
         let width = bounds.width - x - trailing
-        draw(name, font: Aqua.nsFont(11), color: ink, at: x, y: bounds.midY - 15, width: width)
-        draw(detail, font: Aqua.nsFont(10), color: ink.withAlphaComponent(light ? 0.85 : 0.6), at: x, y: bounds.midY + 1, width: width)
+        draw(name, 11, ink(1), at: x, y: bounds.midY - 15, width: width)
+        draw(detail, 10, ink(isSelected ? 0.85 : 0.6), at: x, y: bounds.midY + 1, width: width)
     }
 
-    private func draw(_ text: String, font: NSFont, color: NSColor, at x: CGFloat, y: CGFloat, width: CGFloat) {
+    private func draw(_ text: String, _ size: CGFloat, bold: Bool = false, _ ink: Ink, at x: CGFloat, y: CGFloat, width: CGFloat) {
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
-        NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: style])
+        NSAttributedString(string: text, attributes: [.font: theme.nsFont(size, bold: bold), .foregroundColor: NSColor(theme.ink(ink)), .paragraphStyle: style])
             .draw(with: NSRect(x: x, y: y, width: max(width, 1), height: 15), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
 
-    /// The wave on a small green display.
-    private static func picture(_ peaks: [Float], in tile: NSRect) {
-        let frame = NSBezierPath(roundedRect: tile.insetBy(dx: 0.5, dy: 0.5), xRadius: 3, yRadius: 3)
-        NSGradient(colors: [NSColor(Color(hex: 0xEDF2DC)), NSColor(Color(hex: 0xD5DEB8))])?.draw(in: frame, angle: 90)
-        NSColor(Aqua.segment).setFill()
+    /// The wave on a small display.
+    private func picture(_ peaks: [Float], in tile: NSRect) {
+        theme.paint(.tile, tile, ControlState())
+        guard !peaks.isEmpty else { return }
+        NSColor(theme.ink(.display(1))).setFill()
         let columns = Int(tile.width) - 6
-        if !peaks.isEmpty {
-            for i in 0..<columns {
-                let from = i * peaks.count / columns, to = max((i + 1) * peaks.count / columns, from + 1)
-                let height = max(CGFloat(peaks[from..<min(to, peaks.count)].max() ?? 0) * (tile.height - 6), 1)
-                NSRect(x: tile.minX + 3 + CGFloat(i), y: tile.midY - height / 2, width: 1, height: height).fill()
-            }
+        for i in 0..<columns {
+            let from = i * peaks.count / columns, to = max((i + 1) * peaks.count / columns, from + 1)
+            let height = max(CGFloat(peaks[from..<min(to, peaks.count)].max() ?? 0) * (tile.height - 6), 1)
+            NSRect(x: tile.minX + 3 + CGFloat(i), y: tile.midY - height / 2, width: 1, height: height).fill()
         }
-        NSColor(white: 0, alpha: 0.5).setStroke()
-        frame.lineWidth = 1
-        frame.stroke()
     }
 }
 
@@ -161,7 +169,10 @@ struct SoundList: NSViewRepresentable {
         return scroll
     }
 
-    func updateNSView(_ scroll: NSScrollView, context: Context) { context.coordinator.show(sounds, current: current) }
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        context.coordinator.table?.theme = context.environment.theme
+        context.coordinator.show(sounds, current: current)
+    }
 
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
         let studio: Studio
@@ -192,13 +203,14 @@ struct SoundList: NSViewRepresentable {
             let id = NSUserInterfaceItemIdentifier("sound"), sound = sounds[row]
             let cell = table.makeView(withIdentifier: id, owner: nil) as? SoundCell ?? SoundCell()
             cell.identifier = id
+            cell.theme = self.table?.theme ?? cell.theme
             (cell.name, cell.detail, cell.peaks) = (sound.title, "\(clock(sound.seconds))   \(ModelStore.title(sound.recipe?.model ?? ""))", sound.peaks)
             cell.toolTip = sound.recipe.map { $0.prompt.isEmpty ? "Made without a prompt" : $0.prompt }
             cell.setAccessibilityLabel("\(sound.title), \(clock(sound.seconds))")
             return cell
         }
 
-        func tableView(_ table: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { StripedRow(row) }
+        func tableView(_ table: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { StripedRow(row, in: table) }
         func tableView(_ table: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? { sounds[row].url as NSURL }
 
         func tableViewSelectionDidChange(_ note: Notification) {
@@ -286,6 +298,7 @@ struct SourceList: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let table = context.coordinator.table
         if table?.rowHeight != rowHeight { table?.rowHeight = rowHeight }
+        table?.theme = context.environment.theme
         context.coordinator.show(sources, from: from)
     }
 
@@ -331,8 +344,9 @@ struct SourceList: NSViewRepresentable {
             let id = NSUserInterfaceItemIdentifier("source")
             let cell = table.makeView(withIdentifier: id, owner: nil) as? SourceCell ?? SourceCell()
             cell.identifier = id
+            cell.theme = self.table?.theme ?? cell.theme
             cell.number = "\(row + 1)"
-            cell.alphaValue = from == .prompt && sources.indices.contains(row) ? 0.5 : 1
+            cell.alphaValue = from == .prompt && sources.indices.contains(row) ? cell.theme.faded(0.5) : 1
             guard sources.indices.contains(row) else {
                 cell.isEmptySlot = true
                 cell.remove = nil
@@ -368,7 +382,7 @@ struct SourceList: NSViewRepresentable {
             return Array(all[from..<max(min(Int(end / whole * Double(all.count)), all.count), from + 1)])
         }
 
-        func tableView(_ table: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { StripedRow(row) }
+        func tableView(_ table: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { StripedRow(row, in: table) }
         func tableView(_ table: NSTableView, shouldSelectRow row: Int) -> Bool { sources.indices.contains(row) }
 
         // Dragging
@@ -433,16 +447,18 @@ struct SourceList: NSViewRepresentable {
 struct AmountView: View {
     let name: String
     let amount, share: Double
-    var isLight = false                     // the row is selected
+    var isSelected = false                  // as is the row
+    var theme = Theme.aqua                  // from the cell: a list hands no environment on
     let set: (Double) -> Void
 
     var body: some View {
         HStack(spacing: 2) {
-            AquaSlider(label: "Amount of \(name)", value: Binding(get: { amount }, set: set), range: 0...1, usual: Source.usual)
-            Text("\(Int((share * 100).rounded()))%").font(Aqua.font()).foregroundStyle(isLight ? .white : .black)
+            Fader(label: "Amount of \(name)", value: Binding(get: { amount }, set: set), range: 0...1, usual: Source.usual, isInSelection: isSelected)
+            Text("\(Int((share * 100).rounded()))%").typeset(side: .trailing).inked(isSelected ? .selected(1) : .value)
                 .frame(width: 36, alignment: .trailing)
                 .accessibilityLabel("\(Int((share * 100).rounded())) percent of the blend")
         }
+        .environment(\.theme, theme)
     }
 
     init(name: String, amount: Double, share: Double, set: @escaping (Double) -> Void) {
@@ -455,31 +471,22 @@ final class SourceCell: SoundCell {
     var remove: (() -> Void)? { didSet { button.isHidden = remove == nil } }
     var amount: AmountView? { didSet { showAmount() } }
     override var backgroundStyle: NSView.BackgroundStyle { didSet { showAmount() } }
+    override var theme: Theme { didSet { if theme.id != oldValue.id { dress() } } }
     private let button = NSButton()
+    private var isHovered = false { didSet { if isHovered != oldValue { drawButton() } } }      // the button
     private var slider: NSHostingView<AmountView>?
-
-    private static let cross = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { box in
-        NSColor(white: 0.55, alpha: 1).setFill()
-        NSBezierPath(ovalIn: box.insetBy(dx: 0.5, dy: 0.5)).fill()
-        let lines = NSBezierPath()
-        for (from, to) in [(NSPoint(x: 4.5, y: 4.5), NSPoint(x: 9.5, y: 9.5)), (NSPoint(x: 4.5, y: 9.5), NSPoint(x: 9.5, y: 4.5))] { lines.move(to: from); lines.line(to: to) }
-        NSColor.white.setStroke()
-        lines.lineWidth = 1.6
-        lines.stroke()
-        return true
-    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         trailing = 28
         button.isBordered = false
-        button.image = SourceCell.cross
         button.imagePosition = .imageOnly
         button.target = self
         button.action = #selector(take)
         button.toolTip = "Remove"
         button.setAccessibilityLabel("Remove")
         addSubview(button)
+        dress()
     }
 
     required init?(coder: NSCoder) { nil }
@@ -492,6 +499,27 @@ final class SourceCell: SoundCell {
         if trailing != 28 + width { trailing = 28 + width; needsDisplay = true }
     }
 
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.filter { $0.owner === self }.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: button.frame, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { isHovered = true }
+    override func mouseExited(with event: NSEvent) { isHovered = false }
+
+    private func dress() {
+        drawButton()
+        showAmount()
+    }
+
+    private func drawButton() {
+        button.image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { [theme, isHovered] box in
+            theme.paint(.remove, box, ControlState(isHovered: isHovered))
+            return true
+        }
+    }
+
     private func showAmount() {
         guard var amount else {
             slider?.removeFromSuperview()
@@ -499,7 +527,7 @@ final class SourceCell: SoundCell {
             needsLayout = true
             return
         }
-        amount.isLight = backgroundStyle == .emphasized
+        (amount.isSelected, amount.theme) = (backgroundStyle == .emphasized, theme)
         if let slider { slider.rootView = amount; return }
         let view = NSHostingView(rootView: amount)
         view.sizingOptions = []

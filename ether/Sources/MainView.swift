@@ -7,15 +7,16 @@ struct MainView: View {
     @Local private var keys: Any?
     var tab = 0                         // the settings to begin with
 
-    private let margin: CGFloat = 16, bar: CGFloat = 28, header: CGFloat = 26, box: CGFloat = 112, side: CGFloat = 300, list: CGFloat = 264
+    static let margin: CGFloat = 16
+    private let margin = MainView.margin, bar: CGFloat = 28, header: CGFloat = 26, box: CGFloat = 112, side: CGFloat = 300, list: CGFloat = 264
 
     var body: some View {
         GeometryReader { space in
             let place = CGSize(width: space.size.width - margin * 3 - side, height: box), top = bar + header
             ZStack(alignment: .topLeading) {
-                Metal()
+                SurfaceView(.window).ignoresSafeArea()
                 VStack(spacing: 0) {
-                    TitleBar(title: "Ether").padding(.horizontal, -margin)
+                    TitleBar(title: "Ether").padding(.horizontal, -margin).banded(below: header)
                     HStack(alignment: .top, spacing: margin) {
                         VStack(alignment: .leading, spacing: 0) {
                             PromptHeader().frame(width: place.width, height: header, alignment: .top)
@@ -23,7 +24,7 @@ struct MainView: View {
                         }
                         CommandView().frame(width: side, height: box + header)
                     }
-                    TagBar().padding(.top, 10)
+                    TagBar().banded(above: 5, below: 5).padding(.top, 10)
                     HStack(alignment: .top, spacing: margin) {
                         SoundsView().frame(width: list)
                         SourcesView().frame(maxWidth: .infinity)
@@ -32,10 +33,10 @@ struct MainView: View {
                     .padding(.top, 14).padding(.bottom, 12)
                     DeckView().frame(height: 132)
                     HStack {
-                        if studio.options.meterRate > 0 { Meters(studio: studio, rate: studio.options.meterRate) }
+                        if studio.options.meterRate > 0 { Meters(studio: studio, rate: studio.options.meterRate).banded(isWide: false, above: 4, below: 12, after: 8) }
                         Spacer()
-                        Button("Options…") { openWindow(id: "options") }.buttonStyle(AquaButton())
-                        Button("Models…") { openWindow(id: "models") }.buttonStyle(AquaButton())
+                        Button("Options…") { openWindow(id: "options") }.buttonStyle(PushButton())
+                        Button("Models…") { openWindow(id: "models") }.buttonStyle(PushButton())
                     }
                     .padding(.top, 10).padding(.bottom, 12)
                 }
@@ -45,7 +46,6 @@ struct MainView: View {
             }
         }
         .ignoresSafeArea()
-        .preferredColorScheme(.light)
         .onAppear(perform: listenForSpace)
     }
 
@@ -65,6 +65,16 @@ struct MainView: View {
     }
 }
 
+extension View {
+    /// For words that stand on the main window itself, without a list or a tray behind them.
+    func banded(isWide: Bool = true, above: CGFloat = 0, below: CGFloat = 0, after: CGFloat = 0) -> some View {
+        background {
+            SurfaceView(.band(isWide: isWide))
+                .padding(EdgeInsets(top: -above, leading: -MainView.margin, bottom: -below, trailing: isWide ? -MainView.margin : -after))
+        }
+    }
+}
+
 struct Heading: View {
     let text: String
     let hint: String?
@@ -72,7 +82,7 @@ struct Heading: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(text).font(Aqua.font(12, bold: true)).foregroundStyle(.black).etched()
+            Text(text).typeset(12, bold: true).inked(.heading).etched()
             if let hint { HintButton(hint) }
         }
     }
@@ -82,22 +92,23 @@ struct Heading: View {
 struct CommandView: View {
     @EnvironmentObject private var studio: Studio
     @EnvironmentObject private var status: Status
+    @Environment(\.theme) private var theme
 
     var body: some View {
         let lack = studio.phase == .ready && status.warning == nil ? studio.lack : nil
         VStack(spacing: 9) {
             ZStack {
-                Screen()
+                SurfaceView(.display)
                 VStack(spacing: 5) {
-                    Text(lack?.what ?? status.line).font(Aqua.font(12, bold: true)).lineLimit(1)
+                    Text(lack?.what ?? status.line).typeset(12, bold: true, side: .center).lineLimit(1)
                     if let progress = status.progress { gauge(progress) }
                     if let warning = status.warning, status.progress == nil {
-                        Text(warning).font(Aqua.font(10)).lineSpacing(1.5).lineLimit(4).multilineTextAlignment(.center).minimumScaleFactor(0.85)
+                        Text(warning).typeset(10, side: .center).lineSpacing(1.5).lineLimit(4).multilineTextAlignment(.center).minimumScaleFactor(0.85)
                     } else {
-                        Text(status.detail ?? lack?.remedy ?? summary).font(Aqua.font(10)).lineLimit(2).multilineTextAlignment(.center)
+                        Text(status.detail ?? lack?.remedy ?? summary).typeset(10, side: .center).lineLimit(2).multilineTextAlignment(.center)
                     }
                 }
-                .foregroundStyle(Aqua.segment)
+                .inked(.display(1))
                 .padding(.horizontal, 12).padding(.vertical, 6)
             }
             .accessibilityElement(children: .combine)
@@ -105,18 +116,11 @@ struct CommandView: View {
         }
     }
 
-    /// Black on green, with a square for every part that is done.
     private func gauge(_ progress: Double) -> some View {
-        GeometryReader { space in
-            ZStack(alignment: .leading) {
-                Rectangle().strokeBorder(Aqua.segment.opacity(0.8), lineWidth: 1)
-                Rectangle().fill(Aqua.segment.opacity(0.85)).padding(2)
-                    .frame(width: max(space.size.width * min(progress, 1), 4), alignment: .leading)
-            }
-        }
-        .frame(width: 230, height: 10)
-        .accessibilityLabel("Progress")
-        .accessibilityValue("\(Int(progress * 100))%")
+        theme.control(.gauge(min(progress, 1)), ControlState())
+            .frame(width: 230, height: 10)
+            .accessibilityLabel("Progress")
+            .accessibilityValue("\(Int(progress * 100))%")
     }
 
     @ViewBuilder private var button: some View {
@@ -129,7 +133,7 @@ struct CommandView: View {
     }
 
     private func wide(_ name: String, prominent: Bool = true, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Text(name).frame(maxWidth: .infinity) }.buttonStyle(AquaButton(prominent: prominent, size: 15))
+        Button(action: action) { Text(name).frame(maxWidth: .infinity) }.buttonStyle(PushButton(prominent: prominent, size: 15))
     }
 
     /// What Generate will do.
@@ -150,17 +154,18 @@ struct SoundsView: View {
             HStack {
                 Heading("Sounds")
                 Spacer()
-                Text(studio.sounds.count == 1 ? "1 sound" : "\(studio.sounds.count) sounds").font(Aqua.font(10)).foregroundStyle(Aqua.faint).etched()
+                Text(studio.sounds.count == 1 ? "1 sound" : "\(studio.sounds.count) sounds").typeset(10, side: .trailing).inked(.faint).etched()
             }
             .frame(height: 20)
+            .banded(isWide: false, above: 3, below: 6, after: 8)
             SoundList(sounds: studio.sounds, current: studio.current?.id, studio: studio)
                 .overlay {
                     if studio.sounds.isEmpty {
                         Text("Your sounds appear here and are saved in \(studio.libraryName).")
-                            .font(Aqua.font()).foregroundStyle(.black.opacity(0.5)).multilineTextAlignment(.center).padding(24)
+                            .typeset(side: .center).inked(.text(0.5)).multilineTextAlignment(.center).padding(24)
                     }
                 }
-                .padding(1).background(Color.white).overlay(Inset())
+                .padding(1).background(SurfaceView(.list)).overlay(SurfaceView(.edge))
         }
     }
 }
@@ -173,17 +178,17 @@ struct SourcesView: View {
         let recipe = studio.recipe
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                AquaTabs(names: ["Prompt Only", "Sources", "Blend"], selection: Binding(get: { Origin.allCases.firstIndex(of: recipe.from)! },
+                Tabs(names: ["Prompt Only", "Sources", "Blend"], selection: Binding(get: { Origin.allCases.firstIndex(of: recipe.from)! },
                                                                                     set: { studio.recipe.from = Origin.allCases[$0] }))
                 HintButton(recipe.from == .prompt ? "alone" : recipe.from.rawValue).id(recipe.from)
                 Spacer()
-                Button("Open File…") { studio.chooseFiles() }.buttonStyle(AquaButton())
+                Button("Open File…") { studio.chooseFiles() }.buttonStyle(PushButton())
             }
             .frame(height: 20)
             GeometryReader { space in
                 SourceList(sources: recipe.sources, from: recipe.from,
                            rowHeight: ((space.size.height - 2) / CGFloat(Studio.mostSources)).rounded(.down), studio: studio)
-                    .padding(1).background(Color.white).overlay(Inset())
+                    .padding(1).background(SurfaceView(.list)).overlay(SurfaceView(.edge))
             }
             .frame(minHeight: 162)
             VStack(spacing: 3) {
@@ -195,17 +200,17 @@ struct SourcesView: View {
             }
             .frame(height: 113, alignment: .top)                // the same in all three, so that nothing jumps
             .padding(10)
-            .background(Tray())
+            .background(SurfaceView(.tray))
             .padding(.top, 2)
         }
     }
 
     private var unused: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text("Only the prompt makes the sound.").font(Aqua.font()).foregroundStyle(.black).etched()
+            Text("Only the prompt makes the sound.").typeset().inked(.label).etched()
             Text(studio.recipe.sources.isEmpty ? "To start from sounds, drop them above. That turns Sources on."
                  : "The sounds above stay where they are, but they aren't used. To use them, choose Sources or Blend.")
-                .font(Aqua.font()).foregroundStyle(Aqua.faint).etched().lineSpacing(2)
+                .typeset().inked(.faint).etched().lineSpacing(2)
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(4)
     }
@@ -213,7 +218,7 @@ struct SourcesView: View {
     @ViewBuilder private var combining: some View {
         let recipe = studio.recipe, connects = recipe.method == .connect
         Setting(name: "Combine", hint: "method", width: 74) {
-            AquaPopup(label: "Combine", selection: $studio.recipe.method, options: [(.sequence, "One after another"), (.connect, "Keep and connect")])
+            Popup(label: "Combine", selection: $studio.recipe.method, options: [(.sequence, "One after another"), (.connect, "Keep and connect")])
         }
         Setting(name: "Change", hint: "change", width: 74) {
             Dial(label: "Change", value: $studio.recipe.change, range: 0.01...1, usual: 0.7, scale: 100, unit: "%")
@@ -236,14 +241,14 @@ struct SourcesView: View {
         }
         .disabled(amounts.isEmpty)
         HStack {
-            Text("each sound")
+            Text("each sound").typeset(10)
             Spacer()
-            Text("one new sound")
+            Text("one new sound").typeset(10, side: .trailing)
         }
-        .font(Aqua.font(10)).foregroundStyle(Aqua.faint).etched()
+        .inked(.faint).etched()
         .padding(.leading, 82).padding(.trailing, 95)           // under the slider
         Setting(name: "Amounts", hint: "amounts", width: 74) {
-            Button("Make Equal") { studio.makeAmountsEqual() }.buttonStyle(AquaButton()).disabled(amounts.count < 2)
+            Button("Make Equal") { studio.makeAmountsEqual() }.buttonStyle(PushButton()).disabled(amounts.count < 2)
         }
         .padding(.top, 8)
     }
