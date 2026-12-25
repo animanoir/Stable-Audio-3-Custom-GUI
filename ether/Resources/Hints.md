@@ -27,7 +27,7 @@ A preset keeps the prompt and every setting in this window, sources and LoRAs in
 - Tick Keep next to Seed before you save, and the preset always gives the same sound. Leave it off, and it gives you its relatives.
 - One preset for each section of a track: the same BPM and Instruments in all of them, other Moods in each.
 - Load five sources, untick With prompt and save. Now it's an instrument that you play with words.
-- Save a treatment without its sources: Change 35% and a prompt about water. Then drop in anything and put it on.
+- Save a treatment without its sources: Change 60% and a prompt about water. Then drop in anything and put it on.
 - Save your settings for drums without the prompt, and use them for birds. They don't know what they were meant for.
 - Save one when you start an evening and one when you stop. Next time, begin with the one you like less.
 - Send one to a friend and ask for one back. Show Presets in Finder takes you to the files. Sources and LoRAs don't travel along.
@@ -171,7 +171,7 @@ Medium makes music and effects, up to 6:20. Small Music and Small SFX are lighte
 - Ask Medium for one drop of water. Big model, tiny job.
 - Small SFX and "a gong falling down the stairs".
 - Medium with Length 380: one sound for a whole walk.
-- Loops from Small Music, then Medium with Change at 40% to give them more body.
+- Loops from Small Music, then Medium with Change at 65% to give them more body.
 - A Base model with 10 steps instead of 50: unfinished on purpose.
 - A Base model at Guidance 1 follows your words loosely. Good when you have no plan.
 - Single sounds with Small SFX, then Medium and Keep and connect to build the scene around them.
@@ -318,7 +318,7 @@ The way noise is turned into sound, step by step. Ping-pong is the official one 
 - Ping-pong adds fresh noise at every step. Use it when the detail should be reinvented.
 - A drone with Euler and its attack with Ping-pong, joined with Keep and connect.
 - RK4 with 2 steps against Euler with 8: the same amount of work, different mistakes.
-- A loud Euler version as a source for Ping-pong, Change 30%: pressure first, polish later.
+- A loud Euler version as a source for Ping-pong, Change 50%: pressure first, polish later.
 
 ## Softening
 key: apg
@@ -350,7 +350,7 @@ How much noise the model believes it starts from, when there are no sources. 1 i
 - The same seed at 0.3, 0.5, 0.7, 0.9 and 1, one after another in Sources: a sound walking out of the fog.
 - 0.4 with an empty prompt: as little information as the model can get.
 - 0.5 on "tape loop, piano". The hiss belongs there.
-- Take the result at 0.5 and use it as a source with Change 50%. The model cleans up after itself.
+- Take the result at 0.5 and use it as a source with Change 80%. The model cleans up after itself.
 
 ## Tail room
 key: room
@@ -410,7 +410,7 @@ Turns long sounds into audio piece by piece, which needs far less memory. The re
 - On, for a whole side of an imaginary record: three sounds of 6 minutes.
 - On, when your session in Ableton or Logic is already full.
 - Off, to check for yourself that nothing changes at the joins.
-- On, for long sources: a five-minute recording at Change 40%.
+- On, for long sources: a five-minute recording at Change 70%.
 - Off, on a Mac with plenty of memory, for sounds under a minute.
 - On, with 10 Variations of two minutes: an evening of radio.
 - Off once, on, and compare the two files. They should cancel out.
@@ -479,6 +479,22 @@ Plays each sound as soon as it's finished.
 - Off, when you share the desk with someone.
 - On, with Length 1: ask, hear, ask again. A conversation.
 
+## Prompt Only
+key: alone
+flag: --prompt
+The prompt makes the sound, with the settings on the right, and nothing else goes in. Sounds in the list stay where they are until you need them again. Sources starts from them, and Blend makes them into one. Only what is chosen here counts.
+
+- Generate, then choose Sources and generate again with the same seed. The difference is what your sounds bring along.
+- Write the prompt here until it works alone. Then give it something to work on.
+- Describe the sounds in your list so well that you don't need them.
+- 10 Variations here, then the best two into Blend.
+- Keep a sound in the list that you never use. It's your opponent.
+- A prompt of one word. With no sources, it has to do everything.
+- The same prompt here and with one source: which one would you have made on your own?
+- Make the first half here, the second from it.
+- Ask for exactly what your source isn't, and keep both.
+- Go back to it after an hour in Blend. Silence and a sentence are also a source.
+
 ## Sources
 key: sources
 flag: --init-audio
@@ -489,7 +505,7 @@ Start from sounds, in the order you put them in: the top one comes first. Drop i
 - Record a fridge, a fan or a lift, and ask for "choir".
 - Someone talking, with "marimba" as the prompt: the rhythm of speech without the words.
 - Five slamming doors, and "taiko ensemble".
-- A song you know with Change at 55%: only its shape is left.
+- A song you know with Change at 85%: only its shape is left.
 - The same sound five times, with a prompt about something that grows.
 - Turn the order of the five upside down and generate again with the same seed.
 - Your last result as the only source, again and again. After ten rounds you're somewhere else.
@@ -507,25 +523,25 @@ What happens to the sources. One after another joins them in order, and the mode
 - Rain, footsteps and a door, one after another, with a prompt about the room they share.
 - One word said by three people, one after another, and "one voice, growing older".
 - Keep and connect with the same sound twice. What happens in between, if it ends where it began?
-- One after another at Change 30%: a collage with its seams sanded down.
+- One after another at Change 50%: a collage with its seams sanded down.
 - Keep and connect the first and the last word of a sentence. The model mumbles the rest.
 - The same five sounds in both ways, and then in Blend. Three pieces.
 
 ## Change
 key: change
 flag: --init-noise-level
-How far the result may move away from the sources. At 30% little changes. At 45% it's a new sound that still follows them. At 60% only a trace is left, and from 70% almost nothing. At 100% the sources are ignored.
+How far the result may move away from the sources. At 50% little changes. At 70% it's a new sound that still follows them. At 90% only a trace is left, and at 100% they are ignored. High Guidance pulls away from them as well, so with it, go lower.
 
-- 40%, a violin and "heavy metal guitar": one of Stability's own examples.
-- 50%, your beatboxing and "lo-fi drums": another one.
-- 45% to change the style and keep the tune.
-- 10% with a prompt that has nothing to do with it: a faint tint.
-- 60%: the source is only a rumour.
-- One source at 15, 30, 40, 50 and 60%, then those five in order with Keep and connect: a journey away from home.
-- 35% on a finished track, for a version by other people.
-- 50% on a recording of a clock. It gives the time to whatever you ask for.
-- 50% on your voice and "cello". Don't sing well, sing as if you meant it.
-- 60% on silence. The model has to fill a room it was told is empty.
+- 70%, a violin and "heavy metal guitar": one of Stability's own examples.
+- 80%, your beatboxing and "lo-fi drums": another one.
+- 75% to change the style and keep the tune.
+- 25% with a prompt that has nothing to do with it: a faint tint.
+- 90%: the source is only a rumour.
+- One source at 30, 50, 65, 80 and 90%, then those five in order with Keep and connect: a journey away from home.
+- 60% on a finished track, for a version by other people.
+- 80% on a recording of a clock. It gives the time to whatever you ask for.
+- 75% on your voice and "cello". Don't sing well, sing as if you meant it.
+- 90% on silence. The model has to fill a room it was told is empty.
 
 ## Crossfade
 key: crossfade
@@ -534,12 +550,12 @@ How many seconds each source takes to melt into the next one, before the model w
 
 - 0 with five very short sources: a rhythm made of cuts.
 - 4 with long sources: everything is always turning into something else.
-- 0 at Change 50%: the model has to explain the cut.
+- 0 at Change 80%: the model has to explain the cut.
 - 2 between day and night: "birds, noon" into "crickets, midnight".
 - 0.05 for joins that click softly, like tape.
 - 3 between the same chord on two instruments.
 - 1 between a voice and a wind instrument: somewhere in the middle, neither.
-- 0, a sound and then silence, at Change 50%: how does it react to being cut off?
+- 0, a sound and then silence, at Change 80%: how does it react to being cut off?
 - 5 for a slow film dissolve, with a prompt about the second scene only.
 - Try 0 and 3 with the same seed. Sometimes the cut is the better idea.
 
@@ -578,18 +594,18 @@ Drag over the wave to select a part, and make only that part again. The rest sta
 ## Change in the part
 key: regionchange
 flag: --init-noise-level
-How new the selected parts will be. At 100% they are made from nothing and only fit what surrounds them. Below about 50%, some of what was there stays: the lower, the more.
+How new the selected parts will be. At 100% they are made from nothing and only fit what surrounds them. Below about 90%, some of what was there stays: the lower, the more.
 
 - 100% when you don't want to hear it ever again.
-- 50% to keep the rhythm of a fill and change its drums.
-- 30% to repair a part you nearly like.
-- 45% over a voice: the same phrasing, someone else.
-- 20, 35 and 50% on the same part, then choose without looking.
-- 20% on the loudest second, with "distant" in the prompt.
-- 50% on every second bar: a loop with two faces.
-- 55% on the tail of a cymbal, with "glass".
-- 25% again and again on the same part. It walks away in small steps.
-- 100% on the first half, 40% on the second: from strange to familiar.
+- 80% to keep the rhythm of a fill and change its drums.
+- 50% to repair a part you nearly like.
+- 75% over a voice: the same phrasing, someone else.
+- 40, 60 and 80% on the same part, then choose without looking.
+- 40% on the loudest second, with "distant" in the prompt.
+- 80% on every second bar: a loop with two faces.
+- 85% on the tail of a cymbal, with "glass".
+- 45% again and again on the same part. It walks away in small steps.
+- 100% on the first half, 70% on the second: from strange to familiar.
 
 ## LoRA
 key: lora

@@ -255,7 +255,7 @@ final class MenuAction: NSMenuItem {
 /// but for a blend, where each has a slider instead.
 struct SourceList: NSViewRepresentable {
     let sources: [Source]
-    let blends: Bool
+    let from: Origin
     let rowHeight: CGFloat
     let studio: Studio
 
@@ -286,7 +286,7 @@ struct SourceList: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let table = context.coordinator.table
         if table?.rowHeight != rowHeight { table?.rowHeight = rowHeight }
-        context.coordinator.show(sources, blends: blends)
+        context.coordinator.show(sources, from: from)
     }
 
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
@@ -294,18 +294,18 @@ struct SourceList: NSViewRepresentable {
         let studio: Studio
         weak var table: StripedTable?
         private var sources: [Source] = []
-        private var blends = false
+        private var from = Origin.prompt
         private var peaks: [String: [Float]] = [:]
 
         init(_ studio: Studio) { self.studio = studio }
 
-        func show(_ sources: [Source], blends: Bool) {
-            guard let table, sources != self.sources || blends != self.blends || table.numberOfRows == 0 else { return }
+        func show(_ sources: [Source], from: Origin) {
+            guard let table, sources != self.sources || from != self.from || table.numberOfRows == 0 else { return }
             let row = table.selectedRow
             // While a slider is held, the rows have to stay the ones they are.
-            let onlyAmounts = blends && self.blends && sources.count == self.sources.count
+            let onlyAmounts = from == .blend && self.from == .blend && sources.count == self.sources.count
                 && zip(sources, self.sources).allSatisfy { new, old in Source(path: old.path, start: old.start, end: old.end, seconds: old.seconds, amount: new.amount) == new }
-            (self.sources, self.blends) = (sources, blends)
+            (self.sources, self.from) = (sources, from)
             if onlyAmounts {
                 for row in sources.indices { (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? SourceCell)?.amount = amount(row) }
                 return
@@ -332,19 +332,20 @@ struct SourceList: NSViewRepresentable {
             let cell = table.makeView(withIdentifier: id, owner: nil) as? SourceCell ?? SourceCell()
             cell.identifier = id
             cell.number = "\(row + 1)"
+            cell.alphaValue = from == .prompt && sources.indices.contains(row) ? 0.5 : 1
             guard sources.indices.contains(row) else {
                 cell.isEmptySlot = true
                 cell.remove = nil
                 cell.amount = nil
-                cell.name = row != sources.count ? "" : !blends || row > 1 ? "Drop a sound here" : row == 0 ? "Drop two to five sounds here" : "Drop another sound here"
+                cell.name = row != sources.count ? "" : from != .blend || row > 1 ? "Drop a sound here" : row == 0 ? "Drop two to five sounds here" : "Drop another sound here"
                 cell.setAccessibilityLabel("Place \(row + 1), empty")
                 return cell
             }
             let source = sources[row]
             cell.isEmptySlot = false
             cell.name = studio.name(of: source)
-            cell.detail = source.start == nil ? clock(source.seconds)
-                : String(format: "%.2f to %.2f s", source.start ?? 0, source.end ?? 0)
+            cell.detail = (source.start == nil ? clock(source.seconds) : String(format: "%.2f to %.2f s", source.start ?? 0, source.end ?? 0))
+                + (from == .prompt ? "   Not used" : "")
             cell.peaks = part(of: source)
             cell.remove = { [studio] in studio.removeSource(row) }
             cell.amount = amount(row)
@@ -354,7 +355,7 @@ struct SourceList: NSViewRepresentable {
         }
 
         private func amount(_ row: Int) -> AmountView? {
-            guard blends else { return nil }
+            guard from == .blend else { return nil }
             var recipe = Recipe()
             recipe.sources = sources
             return AmountView(name: studio.name(of: sources[row]), amount: sources[row].amount, share: recipe.shares[row]) { [studio] in studio.setAmount(row, to: $0) }

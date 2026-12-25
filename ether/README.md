@@ -19,8 +19,9 @@ The app needs this repository to stay on disk. If you move one of them, Ether as
 - **Prompt.** Sent exactly as you type it. Drag the lower right corner to make the box larger, over the rest of the window; Escape gives it its size back. What the model can't read anymore turns grey. Clear empties the box, and ⌘Z brings the text back.
 - **Preset.** Saves the prompt with every setting in the window, and brings it all back. Leave out the prompt or the sources when you save, and the preset works with whatever you have there. The menu also brings back what you had before.
 - **Track type to BPM.** These write the descriptors the model was trained on into the prompt, where you can see and edit them.
+- **Prompt Only, Sources or Blend.** What the next sound is made from. One of the three is always on, and only that one counts. Prompt Only takes the prompt and the settings, and nothing else: sounds in the list wait there, unused. Sources and Blend can't generate until there is a sound in them.
 - **Sources.** Drop up to five sounds, from the list on the left, from Finder or from a music program. Drag them into order: top is the start. Combine them one after another, or keep them untouched and let the model connect them.
-- **Blend.** The other tab over the same five places: the sounds come out as one. The slider beside each sets how much of it goes in, and Melt goes from hearing each of them to one new sound. It works without a prompt.
+- **Blend.** The same five places, but the sounds come out as one. The slider beside each sets how much of it goes in, and Melt goes from hearing each of them to one new sound. It works without a prompt.
 - **Player.** Drag across the wave to select a part, hold Shift to add more parts, and press Redo Part. The rest of the sound stays as it was, and the result is a new sound: the old one stays in the list. You can also open any audio file here by dropping it.
 - **Sounds.** Everything you make, saved as WAV in `~/Music/Ether` or the folder you choose in Options. Click to play, drag into Ableton, and right-click to bring back the settings a sound was made with.
 - **Options…** What belongs to the app and not to a sound: how often the CPU and GPU meters measure (1 to 60 fps, or off), how long models stay in memory, where sounds are saved, and whether they play when they are ready.
@@ -49,12 +50,14 @@ Double-click any slider to go back to the usual value, which the small tick mark
 | `--seconds`, `--duration` | Length |
 | `--steps`, `--cfg`, `--seed`, `--batch-size` | Steps, Guidance, Seed, Variations |
 | `--init-audio` | Sources and Blend |
-| `--init-noise-level` | Change, Melt in Blend (where 100% is a level of 0.5), or Starting noise when there are no sources |
+| `--init-noise-level` | Change in Sources, Melt in Blend (where 100% is a level of 0.83), or Starting noise in Prompt Only |
 | `--inpaint-range` | The selection in the player, and Keep and connect in Combine |
 | `--lora`, `--lora-strength` | LoRA |
 | `--apg`, `sampler_type`, `duration_padding_sec` | Softening, Sampler and Tail room, in Advanced |
 | `--decoder`, `--dit-dtype`, `--chunked-decode` | Decoder, Precision and Decode in pieces, in Advanced |
 | `--free-models`, `--play`, `--out` | Keep models in memory, Play when ready and Save sounds in, in Options |
+
+At the same `--init-noise-level`, Ether keeps far more of a source than the command line does. There the noise goes up again after the first step, so with many steps next to nothing of the source is left. In Ether it only goes down.
 
 ## How it fits together
 

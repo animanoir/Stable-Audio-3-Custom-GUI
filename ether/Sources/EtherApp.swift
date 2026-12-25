@@ -60,7 +60,7 @@ struct MenuCommands: Commands {
             Link("Stable Audio 3 Prompt Guide", destination: URL(string: "https://stability.ai/guides/stable-audio-3-prompt-guide")!)
         }
         CommandMenu("Sound") {
-            Button("Generate") { studio.generate() }.keyboardShortcut(.return).disabled(studio.phase != .ready)
+            Button("Generate") { studio.generate() }.keyboardShortcut(.return).disabled(studio.phase != .ready || studio.lack != nil)
             Button("Redo Selected Part") { studio.generate(redo: true) }
                 .keyboardShortcut(.return, modifiers: [.command, .shift]).disabled(studio.phase != .ready || studio.parts.isEmpty)
             Button("Stop") { studio.cancel() }.keyboardShortcut(".").disabled(studio.phase != .working)

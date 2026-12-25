@@ -151,7 +151,7 @@ def main() -> None:
     def warm(model: str) -> None:
         """Load all that a sound needs and run it once, unheard."""
         if model in installed and not pipeline.is_loaded(model) and jobs.empty():
-            pipeline.make({"model": model, "prompt": "", "seconds": 1, "steps": 1, "seed": 0})
+            pipeline.make({"model": model, "from": "prompt", "prompt": "", "seconds": 1, "steps": 1, "seed": 0})
 
     installed = pipeline.installed_models()
     if installed:

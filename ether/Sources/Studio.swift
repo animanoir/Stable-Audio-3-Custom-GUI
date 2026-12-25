@@ -49,7 +49,7 @@ final class Studio: ObservableObject {
     @Published var previous: (state: Preset, preset: ActivePreset?)?        // what was here before the last one
 
     let script = Script(), status = Status(), player = Player(), store = ModelStore()
-    private let engine = Engine()
+    let engine = Engine()
     private var limits: [String: Double] = [:]
     private var resting = false                                 // the engine has given its memory back
     private var stale = false                                   // a model was installed since it started
@@ -57,6 +57,7 @@ final class Studio: ObservableObject {
     private var queue: [Sound] = []                             // variations waiting to be heard
     private var made = 0, began = Date.now
     private var counted = 0
+    private var ownLength: Double?                              // the Length from before the sources set it
     private var watching: Set<AnyCancellable> = []
 
     init() {
@@ -93,15 +94,21 @@ final class Studio: ObservableObject {
     // MARK: Recipe
 
     private func recipeChanged(from old: Recipe) {
-        if recipe.sources != old.sources || recipe.blends != old.blends || recipe.method != old.method
+        if recipe.used != old.used || recipe.from != old.from || recipe.method != old.method
             || recipe.crossfade != old.crossfade || recipe.gap != old.gap { fit() }
         if recipe.model != old.model { warm() }
     }
 
-    /// Makes the sound as long as its sources, if that is wanted.
+    /// Makes the sound as long as its sources, if that is wanted. Without them, Length is again what it was before.
     private func fit() {
-        guard fits, let length = recipe.sourceLength else { return }
-        setSeconds((length * 100).rounded(.up) / 100)
+        guard fits else { ownLength = nil; return }
+        if let length = recipe.sourceLength {
+            if ownLength == nil { ownLength = recipe.seconds }
+            setSeconds((length * 100).rounded(.up) / 100)
+        } else if let length = ownLength {
+            ownLength = nil
+            setSeconds(length)
+        }
     }
 
     private func setSeconds(_ value: Double) {
@@ -111,7 +118,8 @@ final class Studio: ObservableObject {
 
     /// A length chosen by hand no longer follows the sources.
     func setLength(_ value: Double) {
-        if fits, !recipe.sources.isEmpty { fits = false }
+        if fits, !recipe.used.isEmpty { fits = false }
+        ownLength = nil
         setSeconds(value)
     }
 
@@ -142,6 +150,7 @@ final class Studio: ObservableObject {
         wanted.sources.removeAll { !FileManager.default.fileExists(atPath: $0.path) }
         wanted.loras.removeAll { !FileManager.default.fileExists(atPath: $0.path) }
         script.text = wanted.prompt
+        ownLength = nil
         (fits, recipe) = (false, wanted)            // Length first stays as it is given
         (fits, seed, keepsSeed, variations, partChange) = (new.fits, new.seed, new.keepsSeed, new.variations, new.partChange)
         return wanted == new.recipe
@@ -151,7 +160,7 @@ final class Studio: ObservableObject {
     func useDefaults() {
         var fresh = Recipe()
         (fresh.model, fresh.negative, fresh.sources, fresh.loras) = (recipe.model, recipe.negative, recipe.sources, recipe.loras)
-        fresh.blends = recipe.blends
+        fresh.from = recipe.from
         if fresh.isBase { (fresh.steps, fresh.guidance) = (50, 7) }
         recipe = fresh
         (fits, keepsSeed, variations, partChange) = (true, false, 1, 1)
@@ -177,7 +186,21 @@ final class Studio: ObservableObject {
             status.warning = "There is room for five sounds. " + (room == 0 ? "Remove one first." : "Only the first \(room) were added.")
         }
         guard room > 0, !fresh.isEmpty else { return }
-        recipe.sources.insert(contentsOf: fresh.prefix(room), at: min(index ?? recipe.sources.count, recipe.sources.count))
+        var wanted = recipe
+        wanted.sources.insert(contentsOf: fresh.prefix(room), at: min(index ?? recipe.sources.count, recipe.sources.count))
+        if wanted.from == .prompt { wanted.from = .sources }        // whoever adds a sound wants it to be used
+        recipe = wanted
+    }
+
+    /// What is missing before Generate can start, and what to do about it. Without its sounds, neither Sources
+    /// nor Blend makes anything: a sound from the prompt alone would pass for one of theirs.
+    var lack: (what: String, remedy: String)? {
+        switch recipe.from {
+        case .sources where recipe.sources.isEmpty: ("Sources is empty", "Drop a sound in, or choose Prompt Only.")
+        case .blend where recipe.sources.isEmpty: ("Blend is empty", "Drop two or more sounds in, or choose Prompt Only.")
+        case .blend where !recipe.sources.contains { $0.amount > 0 }: ("There is nothing in the blend", "Every sound is turned down to 0. Turn one up.")
+        default: nil
+        }
     }
 
     /// The selected parts of the open sound, or all of it.
@@ -231,7 +254,7 @@ final class Studio: ObservableObject {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.audio]
         panel.allowsMultipleSelection = true
-        panel.message = recipe.blends ? "Choose up to five sounds to blend" : "Choose up to five sounds to start from"
+        panel.message = recipe.from == .blend ? "Choose up to five sounds to blend" : "Choose up to five sounds to start from"
         panel.prompt = "Add"
         if panel.runModal() == .OK { add(panel.urls) }
     }
@@ -285,7 +308,7 @@ final class Studio: ObservableObject {
 
     /// Makes new sounds with the current settings, or with `redo`, the selected parts of the open one again.
     func generate(redo: Bool = false) {
-        guard phase == .ready else { return }
+        guard phase == .ready, redo || lack == nil else { return }
         status.warning = nil
         guard installed.contains(recipe.model) else {
             status.warning = "\(ModelStore.title(recipe.model)) isn't installed yet. Get it in Models, or choose another one."
@@ -300,15 +323,16 @@ final class Studio: ObservableObject {
         var title = recipe.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : Tags.title(of: recipe.prompt)
         var job: [String: Any] = ["cmd": "generate", "folder": Engine.library.path]
         redoing = nil
+        if redo { recipe.from = .prompt }
+        if recipe.from == .prompt { recipe.sources = [] }           // so that a sound only names what it was made from
         if redo {
             guard let current, !parts.isEmpty else { return }
-            recipe.sources = []
             recipe.seconds = current.seconds
             job["region"] = ["path": current.path, "change": partChange, "spans": parts.map { [$0.lowerBound, $0.upperBound] }]
             redoing = parts
             if title.isEmpty { title = current.title }
         } else if title.isEmpty, let first = recipe.sources.first {
-            title = recipe.blends ? blendTitle : "From " + first.url.deletingPathExtension().lastPathComponent
+            title = recipe.from == .blend ? blendTitle : "From " + first.url.deletingPathExtension().lastPathComponent
         }
         if !keepsSeed { seed = Int.random(in: 0..<1_000_000) }
         job["seeds"] = (0..<variations).map { seed + $0 }
@@ -380,8 +404,8 @@ final class Studio: ObservableObject {
             open(file: URL(fileURLWithPath: region.path)) { [weak self] in self?.parts = region.parts }
             status.warning = "Its settings, its seed and the sound it was made from are back. Press Redo Part to make it again."
         } else {
-            status.warning = isComplete ? "Its settings and seed are back. Generate makes the same sound."
-                : "Its settings and seed are back, but some of the files it used are gone."
+            status.warning = "Its settings and seed are back" + (!isComplete ? ", but some of the files it used are gone."
+                : sound.isOlder ? ". Sounds count for more now than when it was made, so it will come out different." : ". Generate makes the same sound.")
         }
     }
 
@@ -566,8 +590,9 @@ final class Studio: ObservableObject {
         guard let data = UserDefaults.standard.data(forKey: "studio") else { return }
         if let memory = try? JSONDecoder().decode(Memory.self, from: data) {
             var now = memory.now
-            // Before version 2.2, Change began at 70%, which leaves next to nothing of a source.
-            if now.recipe.change == 0.7, memory.preset == nil, !String(decoding: data, as: UTF8.self).contains(#""melt""#) { now.recipe.change = Recipe().change }
+            // What used to be the usual Change, and wasn't chosen, is the usual one again.
+            let isOld = !String(decoding: data, as: UTF8.self).contains(#""from""#)
+            if isOld, memory.preset == nil, [0.45, 0.7].map(Recipe.reached).contains(now.recipe.change) { now.recipe.change = Recipe().change }
             options = memory.options
             apply(now)
             if let name = memory.preset, let saved = Preset.read(name) { preset = ActivePreset(name: name, saved: saved) }

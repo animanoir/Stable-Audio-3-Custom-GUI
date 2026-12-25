@@ -72,7 +72,7 @@ struct SettingsView: View {
         }
         HStack {
             Toggle("Fit to the sources", isOn: $studio.fits).toggleStyle(AquaCheckbox())
-                .disabled(studio.recipe.sources.isEmpty)
+                .disabled(studio.recipe.used.isEmpty)
             Spacer()
         }
         .padding(.leading, 112).frame(height: 20)
@@ -118,7 +118,7 @@ struct SettingsView: View {
         Setting(name: "Starting noise", hint: "start") {
             Dial(label: "Starting noise", value: $studio.recipe.start, range: 0.1...2, step: { _ in 0.05 }, usual: 1, decimals: 2)
         }
-        .disabled(!studio.recipe.sources.isEmpty)
+        .disabled(!studio.recipe.used.isEmpty)
         Setting(name: "Tail room", hint: "room") {
             Dial(label: "Tail room", value: $studio.recipe.room, range: 0...30, step: { _ in 0.5 }, usual: 0, decimals: 1, unit: "s")
         }

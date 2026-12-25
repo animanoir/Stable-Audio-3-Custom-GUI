@@ -31,6 +31,13 @@ struct Lora: Codable, Equatable {
     var url: URL { URL(fileURLWithPath: path) }
 }
 
+/// What a sound is made from. One of these is on, and nothing else counts.
+enum Origin: String, Codable, CaseIterable {
+    case prompt                 // the prompt alone
+    case sources                // the sounds in the list, in their order
+    case blend                  // the same sounds, melted into one
+}
+
 /// Everything that decides how a sound turns out, except its seed. engine.py uses the same names.
 struct Recipe: Codable, Equatable {
     enum Method: String, Codable, CaseIterable { case sequence, connect }
@@ -48,11 +55,11 @@ struct Recipe: Codable, Equatable {
     var decoder = "auto"
     var precision = "fp16"
     var chunks = true
-    var sources: [Source] = []
-    var blends = false          // the sources are melted into one; if not, `method` says what happens to them
+    var from = Origin.prompt
+    var sources: [Source] = []  // they stay in the list while they aren't used
     var melt = 0.9
     var method = Method.sequence
-    var change = 0.45
+    var change = 0.7
     var crossfade = 0.5
     var gap = 2.0
     var loras: [Lora] = []
@@ -73,8 +80,23 @@ struct Recipe: Codable, Equatable {
         read(.room, into: &room); read(.decoder, into: &self.decoder); read(.precision, into: &precision)
         read(.chunks, into: &chunks); read(.sources, into: &sources); read(.method, into: &method)
         read(.change, into: &change); read(.crossfade, into: &crossfade); read(.gap, into: &gap)
-        read(.loras, into: &loras); read(.blends, into: &blends); read(.melt, into: &melt)
+        read(.loras, into: &loras); read(.melt, into: &melt)
+        if values.contains(.from) { read(.from, into: &from) } else { readOld(decoder) }
     }
+
+    /// From before there was a choice, when the sounds in the list were always used.
+    private mutating func readOld(_ decoder: Decoder) {
+        enum Key: String, CodingKey { case blends }
+        let blends = (try? decoder.container(keyedBy: Key.self).decode(Bool.self, forKey: .blends)) ?? false
+        from = sources.isEmpty ? .prompt : blends ? .blend : .sources
+        change = Recipe.reached(change)
+    }
+
+    /// The noise used to go up again after the first step. A Change of 45% reached 77%, and that is what it is called now.
+    static func reached(_ change: Double) -> Double { change < 1 ? (100 / (1 + exp(2 - change * 7 / 8 * 8.2))).rounded() / 100 : 1 }
+
+    /// The sounds it is made from.
+    var used: [Source] { from == .prompt ? [] : sources }
 
     /// What part of the blend each source makes up.
     var shares: [Double] {
@@ -84,8 +106,8 @@ struct Recipe: Codable, Equatable {
 
     /// How long the sources are when put together this way. Mirrors pipeline.py.
     var sourceLength: Double? {
-        guard !sources.isEmpty else { return nil }
-        if blends { return sources.filter { $0.amount > 0 }.map(\.seconds).max() }
+        guard !used.isEmpty else { return nil }
+        if from == .blend { return sources.filter { $0.amount > 0 }.map(\.seconds).max() }
         let lengths = sources.map(\.seconds)
         switch method {
         case .sequence:
@@ -120,6 +142,7 @@ struct Sound: Identifiable, Decodable, Equatable {
     var created = 0.0
     var took: Double?
     var peaks: [Float]
+    var isOlder = false         // from when much less was left of its sources
 
     var id: String { path }
     var url: URL { URL(fileURLWithPath: path) }
@@ -147,8 +170,11 @@ struct Sound: Identifiable, Decodable, Equatable {
             recipe = try? Recipe(from: decoder)
             if let guide = try? values.decode(String.self, forKey: .guide) {
                 recipe?.sources = [Source(path: guide, seconds: seconds)]
+                recipe?.from = .sources
             }
         }
+        struct Mark: Decodable { var from: String? }
+        isOlder = recipe?.used.isEmpty == false && (try? values.decode(Mark.self, forKey: .recipe))?.from == nil
         let written = (try? values.decode(String.self, forKey: .title)) ?? ""
         title = written.isEmpty ? Tags.title(of: recipe?.prompt ?? "") : written
     }

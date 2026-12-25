@@ -24,7 +24,7 @@ struct Preset: Codable, Equatable {
     func differs(from preset: Preset) -> Bool {
         var copy = limited(to: preset)
         if !keepsSeed, !preset.keepsSeed { copy.seed = preset.seed }            // new for every sound
-        if fits, preset.fits, !recipe.sources.isEmpty { copy.recipe.seconds = preset.recipe.seconds }
+        if fits, preset.fits, !recipe.used.isEmpty { copy.recipe.seconds = preset.recipe.seconds }
         return copy != preset
     }
 }

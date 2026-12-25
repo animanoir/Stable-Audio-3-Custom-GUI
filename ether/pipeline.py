@@ -1,9 +1,10 @@
 """From the settings of a sound to its samples.
 
 The steps are those of optimized/mlx/scripts/sa3_gradio.py:run_generation, and for everything that
-function can do the audio is the same to the bit. They are written out here because Ether also needs
-several source sounds in order, several regions at once, other samplers, the base models and extra
-room at the end. Models, samplers and LoRA merging still come from the runtime.
+function can do the audio is the same to the bit, except when it starts from a sound (see `falling`).
+They are written out here because Ether also needs several source sounds in order, several regions at
+once, other samplers, the base models and extra room at the end. Models, samplers and LoRA merging
+still come from the runtime.
 """
 
 from __future__ import annotations
@@ -24,7 +25,8 @@ RATE = rt.SAMPLE_RATE
 FRAME = rt.SAMPLES_PER_LATENT  # samples per latent frame, about 93 ms
 TOKENS = 256  # what the text encoder reads; anything longer is cut off
 SEAM = 882  # samples of crossfade between kept and new audio, 20 ms
-MELTED = 0.5  # the noise level that Melt goes up to: above it, every model forgets the sounds of a blend
+TUNED = 8  # steps the post-trained models were tuned for
+MELTED = 0.83  # the noise level that Melt goes up to: above it, little is left of the sounds of a blend
 
 # The base checkpoints use the same architecture and file layout as the post-trained ones.
 BASE = {"medium-base": "medium", "sm-music-base": "sm-music", "sm-sfx-base": "sm-sfx"}
@@ -276,6 +278,40 @@ def _dpmpp(velocity, x, sigmas):
     return x
 
 
+def falling(steps: int, start: float) -> mx.array:
+    """The noise levels for a sound that starts from another one: evenly in log-SNR from `start` to where the
+    runtime's schedule ends, then 0.
+
+    The runtime, like the PyTorch package, bends all levels and then only puts the first one back. After a step
+    at 0.45 that goes up to 0.77, or to 0.83 with 30 steps, and the more steps, the less is left of the start."""
+    first = math.log((1 - start) / start)
+    levels = 1 / (1 + np.exp(np.linspace(max(first, -6.2), max(first + 1, 2.0), steps + 1)))
+    levels = np.maximum(levels, rt.MIN_SIGMA)
+    levels[0], levels[-1] = start, 0
+    return mx.array(levels.astype(np.float32))
+
+
+def _pingpong_from(velocity, x, sigmas, seed: int, before_step=None):
+    """Ping-pong for a sound that starts from another one. It adds new noise after every step, and each time a
+    little of the start is lost. So all steps together add as much here as the 8 do that the models are tuned
+    for; up to 8 it is the runtime's own. The rest is the noise that was there already."""
+    key, steps = mx.random.key(seed), sigmas.shape[0] - 1
+    fresh = math.sqrt(min(1.0, TUNED / steps))
+    for i in range(steps):
+        now, then = float(sigmas[i]), float(sigmas[i + 1])
+        if before_step:
+            before_step(i)
+        v = velocity(x, mx.full((x.shape[0],), now, dtype=x.dtype)).astype(mx.float32)
+        clean = x.astype(mx.float32) - now * v
+        if then > 0:
+            key, sub = mx.random.split(key)
+            noise = fresh * mx.random.normal(x.shape, key=sub) + math.sqrt(1 - fresh**2) * (clean + v)
+            clean = (1 - then) * clean + then * noise
+        x = clean.astype(x.dtype)
+        mx.eval(x)
+    return x
+
+
 SAMPLERS = {"euler": _euler, "rk4": _rk4, "dpmpp": _dpmpp}
 CALLS = {"rk4": 4}  # model calls per step, where it isn't one
 
@@ -312,7 +348,10 @@ def make(job: dict, on_step=lambda i, n: None, on_decode=lambda: None, cancelled
     guide = kept = None
     spans: list[tuple[int, int]] = []
     sigma = float(job.get("start", 1.0))
-    sources, region = job.get("sources") or [], job.get("region")
+    origin, region = job["from"], job.get("region")
+    sources = [] if origin == "prompt" else job.get("sources") or []
+    if origin != "prompt" and not sources:
+        raise ValueError("There is no sound to start from.")
     codec = pick_encoder(decoder_name) if sources or region else ""
     if region:
         kept = read(region["path"])
@@ -324,7 +363,7 @@ def make(job: dict, on_step=lambda i, n: None, on_decode=lambda: None, cancelled
         guide, sigma = (encode(kept, codec, T, dtype), change) if change < 1 else (None, 1.0)
     elif sources:
         clips = [read(s["path"], s.get("start"), s.get("end")) for s in sources]
-        if job.get("blends"):
+        if origin == "blend":
             guide = blend(clips, [float(s.get("amount", 0.5)) for s in sources], codec, T).astype(dtype)
             sigma = MELTED * min(max(float(job.get("melt", 0.9)), 0), 1)
         elif job.get("method") == "connect":
@@ -334,7 +373,7 @@ def make(job: dict, on_step=lambda i, n: None, on_decode=lambda: None, cancelled
                 raise ValueError("There is nothing to make: the sounds already fill the whole length. Set a longer Length.")
         else:
             guide = encode(in_sequence(clips, T * FRAME, int(float(job.get("crossfade", 0.5)) * RATE)), codec, T, dtype)
-            sigma = float(job.get("change", 0.45))
+            sigma = float(job.get("change", 0.7))
     sigma = max(sigma, rt.MIN_SIGMA)
 
     # Text and length.
@@ -411,8 +450,11 @@ def make(job: dict, on_step=lambda i, n: None, on_decode=lambda: None, cancelled
         on_step(done, total)
         return v
 
-    sigmas = rt.build_pingpong_schedule(steps, sigma_max=sigma, use_logsnr_shift=True)
-    if sampler == "pingpong":
+    follows = guide is not None and sigma < 1
+    sigmas = falling(steps, sigma) if follows else rt.build_pingpong_schedule(steps, sigma_max=sigma, use_logsnr_shift=True)
+    if sampler == "pingpong" and follows:
+        latents = _pingpong_from(velocity, noise, sigmas, seed + 1, plan.sync if plan else None)
+    elif sampler == "pingpong":
         latents = rt.sample_flow_pingpong(
             velocity, noise, sigmas, seed=seed + 1, paste_back=paste, before_step=plan.sync if plan else None
         )
@@ -424,8 +466,8 @@ def make(job: dict, on_step=lambda i, n: None, on_decode=lambda: None, cancelled
             return velocity(x, mx.full((1,), t, dtype=dtype))
 
         latents = SAMPLERS[sampler](at, noise, [float(s) for s in np.array(sigmas)])
-        if paste:
-            latents = paste[0] * paste[1].astype(dtype) + latents * (1.0 - paste[1].astype(dtype))
+    if paste and (follows or sampler != "pingpong"):
+        latents = paste[0] * paste[1].astype(dtype) + latents * (1.0 - paste[1].astype(dtype))
     mx.eval(latents)
 
     on_decode()

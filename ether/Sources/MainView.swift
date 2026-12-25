@@ -84,16 +84,17 @@ struct CommandView: View {
     @EnvironmentObject private var status: Status
 
     var body: some View {
+        let lack = studio.phase == .ready && status.warning == nil ? studio.lack : nil
         VStack(spacing: 9) {
             ZStack {
                 Screen()
                 VStack(spacing: 5) {
-                    Text(status.line).font(Aqua.font(12, bold: true)).lineLimit(1)
+                    Text(lack?.what ?? status.line).font(Aqua.font(12, bold: true)).lineLimit(1)
                     if let progress = status.progress { gauge(progress) }
                     if let warning = status.warning, status.progress == nil {
                         Text(warning).font(Aqua.font(10)).lineSpacing(1.5).lineLimit(4).multilineTextAlignment(.center).minimumScaleFactor(0.85)
                     } else {
-                        Text(status.detail ?? summary).font(Aqua.font(10)).lineLimit(2).multilineTextAlignment(.center)
+                        Text(status.detail ?? lack?.remedy ?? summary).font(Aqua.font(10)).lineLimit(2).multilineTextAlignment(.center)
                     }
                 }
                 .foregroundStyle(Aqua.segment)
@@ -123,7 +124,7 @@ struct CommandView: View {
         case .working: wide("Stop", prominent: false) { studio.cancel() }.help("Stop (⌘.)")
         case .missing: wide("Choose Folder…") { studio.chooseRoot() }
         case .stopped: wide("Start Again") { studio.start() }
-        case .starting, .ready: wide("Generate") { studio.generate() }.disabled(studio.phase != .ready).help("Generate (⌘↩)")
+        case .starting, .ready: wide("Generate") { studio.generate() }.disabled(studio.phase != .ready || studio.lack != nil).help("Generate (⌘↩)")
         }
     }
 
@@ -133,9 +134,9 @@ struct CommandView: View {
 
     /// What Generate will do.
     private var summary: String {
-        let recipe = studio.recipe, count = recipe.sources.filter { !recipe.blends || $0.amount > 0 }.count
+        let recipe = studio.recipe, count = recipe.used.filter { recipe.from != .blend || $0.amount > 0 }.count
         var text = "\(ModelStore.title(recipe.model)), \(NumberField.show(recipe.seconds, 2)) s, \(recipe.steps == 1 ? "1 step" : "\(recipe.steps) steps")"
-        if count > 0 { text += count == 1 ? ", from one sound" : recipe.blends ? ", a blend of \(count) sounds" : ", from \(count) sounds" }
+        text += recipe.from == .prompt ? ", from the prompt alone" : (recipe.from == .blend ? ", a blend of " : ", from ") + (count == 1 ? "one sound" : "\(count) sounds")
         if studio.variations > 1 { text += ", \(studio.variations) variations" }
         return text
     }
@@ -164,7 +165,7 @@ struct SoundsView: View {
     }
 }
 
-/// Five places for sounds, and what becomes of them: in Sources they are lined up, in Blend they are one.
+/// Five places for sounds, and what becomes of them: nothing, they are lined up, or they are melted into one.
 struct SourcesView: View {
     @EnvironmentObject private var studio: Studio
 
@@ -172,24 +173,41 @@ struct SourcesView: View {
         let recipe = studio.recipe
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                AquaTabs(names: ["Sources", "Blend"], selection: Binding(get: { recipe.blends ? 1 : 0 }, set: { studio.recipe.blends = $0 == 1 }))
-                HintButton(recipe.blends ? "blend" : "sources").id(recipe.blends)
+                AquaTabs(names: ["Prompt Only", "Sources", "Blend"], selection: Binding(get: { Origin.allCases.firstIndex(of: recipe.from)! },
+                                                                                    set: { studio.recipe.from = Origin.allCases[$0] }))
+                HintButton(recipe.from == .prompt ? "alone" : recipe.from.rawValue).id(recipe.from)
                 Spacer()
                 Button("Open File…") { studio.chooseFiles() }.buttonStyle(AquaButton())
             }
             .frame(height: 20)
             GeometryReader { space in
-                SourceList(sources: recipe.sources, blends: recipe.blends,
+                SourceList(sources: recipe.sources, from: recipe.from,
                            rowHeight: ((space.size.height - 2) / CGFloat(Studio.mostSources)).rounded(.down), studio: studio)
                     .padding(1).background(Color.white).overlay(Inset())
             }
             .frame(minHeight: 162)
-            VStack(spacing: 3) { if recipe.blends { blending } else { combining } }
-                .frame(height: 113, alignment: .top)            // the same in both, so that nothing jumps
-                .padding(10)
-                .background(Tray())
-                .padding(.top, 2)
+            VStack(spacing: 3) {
+                switch recipe.from {
+                case .prompt: unused
+                case .sources: combining
+                case .blend: blending
+                }
+            }
+            .frame(height: 113, alignment: .top)                // the same in all three, so that nothing jumps
+            .padding(10)
+            .background(Tray())
+            .padding(.top, 2)
         }
+    }
+
+    private var unused: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("Only the prompt makes the sound.").font(Aqua.font()).foregroundStyle(.black).etched()
+            Text(studio.recipe.sources.isEmpty ? "To start from sounds, drop them above. That turns Sources on."
+                 : "The sounds above stay where they are, but they aren't used. To use them, choose Sources or Blend.")
+                .font(Aqua.font()).foregroundStyle(Aqua.faint).etched().lineSpacing(2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(4)
     }
 
     @ViewBuilder private var combining: some View {
@@ -198,7 +216,7 @@ struct SourcesView: View {
             AquaPopup(label: "Combine", selection: $studio.recipe.method, options: [(.sequence, "One after another"), (.connect, "Keep and connect")])
         }
         Setting(name: "Change", hint: "change", width: 74) {
-            Dial(label: "Change", value: $studio.recipe.change, range: 0.01...1, usual: 0.45, scale: 100, unit: "%")
+            Dial(label: "Change", value: $studio.recipe.change, range: 0.01...1, usual: 0.7, scale: 100, unit: "%")
         }
         .disabled(recipe.sources.isEmpty || connects)
         Setting(name: "Crossfade", hint: "crossfade", width: 74) {
