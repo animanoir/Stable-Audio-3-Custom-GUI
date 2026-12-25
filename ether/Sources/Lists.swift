@@ -1,0 +1,511 @@
+import AppKit
+import SwiftUI
+
+/// A table with the striped background of the time, also below its last row.
+class StripedTable: NSTableView {
+    var onDelete: () -> Void = {}
+    var onOpen: () -> Void = {}
+    var stripesBelow = true
+    private(set) var pressedOn = -1         // the row that was selected before the mouse was pressed
+
+    override func mouseDown(with event: NSEvent) {
+        pressedOn = selectedRowIndexes.count == 1 ? selectedRow : -1
+        super.mouseDown(with: event)
+    }
+
+    static func make(_ kind: StripedTable = StripedTable(), rowHeight: CGFloat) -> (NSScrollView, StripedTable) {
+        let column = NSTableColumn(identifier: .init("main"))
+        column.resizingMask = .autoresizingMask
+        kind.addTableColumn(column)
+        kind.headerView = nil
+        kind.style = .plain
+        kind.rowHeight = rowHeight
+        kind.intercellSpacing = .zero
+        kind.backgroundColor = .white
+        kind.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        kind.focusRingType = .none
+        kind.allowsColumnReordering = false
+        kind.setDraggingSourceOperationMask(.copy, forLocal: false)
+        let scroll = NSScrollView()
+        scroll.documentView = kind
+        scroll.scrollerStyle = .legacy
+        scroll.verticalScroller = AquaScroller()
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.borderType = .noBorder
+        return (scroll, kind)
+    }
+
+    override func drawBackground(inClipRect clip: NSRect) {
+        NSColor.white.setFill()
+        clip.fill()
+        guard stripesBelow else { return }
+        NSColor(Aqua.stripe).setFill()
+        for row in Int(clip.minY / rowHeight)...Int(clip.maxY / rowHeight) where row % 2 == 1 {
+            NSRect(x: clip.minX, y: CGFloat(row) * rowHeight, width: clip.width, height: rowHeight).intersection(clip).fill()
+        }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        switch event.keyCode {
+        case 51, 117: onDelete()
+        case 36, 76: onOpen()
+        default: super.keyDown(with: event)
+        }
+    }
+}
+
+final class StripedRow: NSTableRowView {
+    private let tinted: Bool
+
+    init(_ row: Int) {
+        tinted = row % 2 == 1
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func drawBackground(in dirtyRect: NSRect) {
+        (tinted ? NSColor(Aqua.stripe) : .white).setFill()
+        dirtyRect.fill()
+    }
+
+    override func drawSelection(in dirtyRect: NSRect) {
+        let colors = isEmphasized ? [NSColor(Color(hex: 0x6CA0E6)), NSColor(Color(hex: 0x2F68CC))] : [NSColor(white: 0.80, alpha: 1), NSColor(white: 0.70, alpha: 1)]
+        NSGradient(colors: colors)?.draw(in: bounds, angle: 90)
+    }
+
+    override var interiorBackgroundStyle: NSView.BackgroundStyle { isSelected && isEmphasized ? .emphasized : .normal }
+}
+
+/// One line of a list: an optional number, a small picture of the wave, a name and a detail.
+class SoundCell: NSTableCellView {
+    var number: String? { didSet { needsDisplay = true } }
+    var name = "" { didSet { needsDisplay = true } }
+    var detail = "" { didSet { needsDisplay = true } }
+    var peaks: [Float]? { didSet { needsDisplay = true } }
+    var isEmptySlot = false { didSet { needsDisplay = true } }
+    var trailing: CGFloat = 8               // room kept free on the right
+    override var isFlipped: Bool { true }
+    override var backgroundStyle: NSView.BackgroundStyle { didSet { needsDisplay = true } }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let light = backgroundStyle == .emphasized, ink = light ? NSColor.white : .black
+        var x: CGFloat = 8
+        if let number {
+            draw(number, font: Aqua.nsFont(12, bold: true), color: ink.withAlphaComponent(isEmptySlot ? 0.28 : 0.75), at: x, y: bounds.midY - 8, width: 16)
+            x += 18
+        }
+        if isEmptySlot {
+            draw(name, font: Aqua.nsFont(11), color: ink.withAlphaComponent(0.45), at: x, y: bounds.midY - 7.5, width: bounds.width - x - trailing)
+            return
+        }
+        let height = min(bounds.height - 12, 30).rounded(), tile = NSRect(x: x, y: (bounds.midY - height / 2).rounded(), width: 46, height: height)
+        SoundCell.picture(peaks ?? [], in: tile)
+        x = tile.maxX + 8
+        let width = bounds.width - x - trailing
+        draw(name, font: Aqua.nsFont(11), color: ink, at: x, y: bounds.midY - 15, width: width)
+        draw(detail, font: Aqua.nsFont(10), color: ink.withAlphaComponent(light ? 0.85 : 0.6), at: x, y: bounds.midY + 1, width: width)
+    }
+
+    private func draw(_ text: String, font: NSFont, color: NSColor, at x: CGFloat, y: CGFloat, width: CGFloat) {
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: style])
+            .draw(with: NSRect(x: x, y: y, width: max(width, 1), height: 15), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+    }
+
+    /// The wave on a small green display.
+    private static func picture(_ peaks: [Float], in tile: NSRect) {
+        let frame = NSBezierPath(roundedRect: tile.insetBy(dx: 0.5, dy: 0.5), xRadius: 3, yRadius: 3)
+        NSGradient(colors: [NSColor(Color(hex: 0xEDF2DC)), NSColor(Color(hex: 0xD5DEB8))])?.draw(in: frame, angle: 90)
+        NSColor(Aqua.segment).setFill()
+        let columns = Int(tile.width) - 6
+        if !peaks.isEmpty {
+            for i in 0..<columns {
+                let from = i * peaks.count / columns, to = max((i + 1) * peaks.count / columns, from + 1)
+                let height = max(CGFloat(peaks[from..<min(to, peaks.count)].max() ?? 0) * (tile.height - 6), 1)
+                NSRect(x: tile.minX + 3 + CGFloat(i), y: tile.midY - height / 2, width: 1, height: height).fill()
+            }
+        }
+        NSColor(white: 0, alpha: 0.5).setStroke()
+        frame.lineWidth = 1
+        frame.stroke()
+    }
+}
+
+/// The sounds made so far, newest first. One click plays, and rows can be dragged to the sources, to
+/// Finder or into any music program.
+struct SoundList: NSViewRepresentable {
+    let sounds: [Sound]
+    let current: String?
+    let studio: Studio
+
+    func makeCoordinator() -> Coordinator { Coordinator(studio) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let (scroll, table) = StripedTable.make(rowHeight: 38)
+        let coordinator = context.coordinator
+        coordinator.table = table
+        table.allowsMultipleSelection = true
+        table.dataSource = coordinator
+        table.delegate = coordinator
+        table.target = coordinator
+        table.action = #selector(Coordinator.clicked)
+        table.onDelete = { [weak coordinator] in coordinator?.trash() }
+        table.onOpen = { [weak coordinator] in coordinator?.play() }
+        table.setAccessibilityLabel("Sounds")
+        let menu = NSMenu()
+        menu.delegate = coordinator
+        table.menu = menu
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) { context.coordinator.show(sounds, current: current) }
+
+    final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
+        let studio: Studio
+        weak var table: StripedTable?
+        private var sounds: [Sound] = []
+        private var current: String?
+        private var quiet = false           // the selection is changing by itself
+
+        init(_ studio: Studio) { self.studio = studio }
+
+        func show(_ sounds: [Sound], current: String?) {
+            guard let table, sounds.map(\.id) != self.sounds.map(\.id) || current != self.current else { return }
+            quiet = true
+            defer { quiet = false }
+            let chosen = Set(table.selectedRowIndexes.compactMap { self.sounds.indices.contains($0) ? self.sounds[$0].id : nil })
+            let changed = sounds.map(\.id) != self.sounds.map(\.id), moved = current != self.current
+            (self.sounds, self.current) = (sounds, current)
+            if changed { table.reloadData() }
+            let wanted = moved ? Set([current].compactMap { $0 }) : chosen
+            let rows = IndexSet(sounds.indices.filter { wanted.contains(sounds[$0].id) })
+            table.selectRowIndexes(rows, byExtendingSelection: false)
+            if moved, let row = rows.first { table.scrollRowToVisible(row) }
+        }
+
+        func numberOfRows(in table: NSTableView) -> Int { sounds.count }
+
+        func tableView(_ table: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
+            let id = NSUserInterfaceItemIdentifier("sound"), sound = sounds[row]
+            let cell = table.makeView(withIdentifier: id, owner: nil) as? SoundCell ?? SoundCell()
+            cell.identifier = id
+            (cell.name, cell.detail, cell.peaks) = (sound.title, "\(clock(sound.seconds))   \(ModelStore.title(sound.recipe?.model ?? ""))", sound.peaks)
+            cell.toolTip = sound.recipe.map { $0.prompt.isEmpty ? "Made without a prompt" : $0.prompt }
+            cell.setAccessibilityLabel("\(sound.title), \(clock(sound.seconds))")
+            return cell
+        }
+
+        func tableView(_ table: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { StripedRow(row) }
+        func tableView(_ table: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? { sounds[row].url as NSURL }
+
+        func tableViewSelectionDidChange(_ note: Notification) {
+            guard !quiet, let table, table.selectedRowIndexes.count == 1, sounds.indices.contains(table.selectedRow) else { return }
+            current = sounds[table.selectedRow].id
+            studio.open(sounds[table.selectedRow])
+        }
+
+        /// Selecting a sound plays it. Clicking it once more plays it again from the start.
+        @objc func clicked() {
+            guard let table, table.clickedRow >= 0, table.clickedRow == table.pressedOn, table.selectedRowIndexes == [table.clickedRow] else { return }
+            studio.open(sounds[table.clickedRow])
+        }
+
+        func play() { if let table, sounds.indices.contains(table.selectedRow) { studio.open(sounds[table.selectedRow]) } }
+        func trash() { studio.trash(chosen) }
+
+        /// The rows a command is about: the clicked one, or all selected ones if it is among them.
+        private var chosen: [Sound] {
+            guard let table else { return [] }
+            let clicked = table.clickedRow
+            let rows = clicked >= 0 && !table.selectedRowIndexes.contains(clicked) ? IndexSet(integer: clicked) : table.selectedRowIndexes
+            return rows.filter(sounds.indices.contains).map { sounds[$0] }
+        }
+
+        func menuNeedsUpdate(_ menu: NSMenu) {
+            menu.removeAllItems()
+            let sounds = chosen
+            guard let sound = sounds.first else { return }
+            func item(_ title: String, _ action: @escaping () -> Void) { menu.addItem(MenuAction(title, action)) }
+            item(sounds.count > 1 ? "Use as Sources" : "Use as Source") { [studio] in studio.add(sounds.map(\.url)) }
+            if sounds.count == 1, sound.recipe != nil { item("Bring Back Its Settings") { [studio] in studio.restore(sound) } }
+            item("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(sounds.map(\.url)) }
+            menu.addItem(.separator())
+            item("Move to Trash") { [studio] in studio.trash(sounds) }
+        }
+    }
+}
+
+final class MenuAction: NSMenuItem {
+    private let run: () -> Void
+
+    init(_ title: String, _ run: @escaping () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(act), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) { fatalError() }
+    @objc private func act() { run() }
+}
+
+/// Five numbered places for the sounds to start from. The order from top to bottom is the order in time,
+/// but for a blend, where each has a slider instead.
+struct SourceList: NSViewRepresentable {
+    let sources: [Source]
+    let blends: Bool
+    let rowHeight: CGFloat
+    let studio: Studio
+
+    func makeCoordinator() -> Coordinator { Coordinator(studio) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let (scroll, table) = StripedTable.make(rowHeight: rowHeight)
+        table.stripesBelow = false
+        let coordinator = context.coordinator
+        coordinator.table = table
+        table.dataSource = coordinator
+        table.delegate = coordinator
+        table.registerForDraggedTypes([.fileURL, Coordinator.kind])
+        table.setDraggingSourceOperationMask([.move, .copy], forLocal: true)
+        table.draggingDestinationFeedbackStyle = .gap
+        table.target = coordinator
+        table.doubleAction = #selector(Coordinator.open)
+        table.onDelete = { [weak coordinator] in coordinator?.remove() }
+        table.onOpen = { [weak coordinator] in coordinator?.open() }
+        table.setAccessibilityLabel("Sources")
+        scroll.verticalScrollElasticity = .none
+        let menu = NSMenu()
+        menu.delegate = coordinator
+        table.menu = menu
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        let table = context.coordinator.table
+        if table?.rowHeight != rowHeight { table?.rowHeight = rowHeight }
+        context.coordinator.show(sources, blends: blends)
+    }
+
+    final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
+        static let kind = NSPasteboard.PasteboardType("local.ether.source")
+        let studio: Studio
+        weak var table: StripedTable?
+        private var sources: [Source] = []
+        private var blends = false
+        private var peaks: [String: [Float]] = [:]
+
+        init(_ studio: Studio) { self.studio = studio }
+
+        func show(_ sources: [Source], blends: Bool) {
+            guard let table, sources != self.sources || blends != self.blends || table.numberOfRows == 0 else { return }
+            let row = table.selectedRow
+            // While a slider is held, the rows have to stay the ones they are.
+            let onlyAmounts = blends && self.blends && sources.count == self.sources.count
+                && zip(sources, self.sources).allSatisfy { new, old in Source(path: old.path, start: old.start, end: old.end, seconds: old.seconds, amount: new.amount) == new }
+            (self.sources, self.blends) = (sources, blends)
+            if onlyAmounts {
+                for row in sources.indices { (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? SourceCell)?.amount = amount(row) }
+                return
+            }
+            table.reloadData()
+            if sources.indices.contains(row) { table.selectRowIndexes([row], byExtendingSelection: false) }
+            for source in sources where peaks[source.path] == nil { outline(source) }
+        }
+
+        private func outline(_ source: Source) {
+            peaks[source.path] = studio.sounds.first { $0.path == source.path }?.peaks
+            guard peaks[source.path] == nil else { table?.reloadData(); return }
+            peaks[source.path] = []
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                let found = Overview.peaks(of: source.url) ?? []
+                DispatchQueue.main.async { self?.peaks[source.path] = found; self?.table?.reloadData() }
+            }
+        }
+
+        func numberOfRows(in table: NSTableView) -> Int { Studio.mostSources }
+
+        func tableView(_ table: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
+            let id = NSUserInterfaceItemIdentifier("source")
+            let cell = table.makeView(withIdentifier: id, owner: nil) as? SourceCell ?? SourceCell()
+            cell.identifier = id
+            cell.number = "\(row + 1)"
+            guard sources.indices.contains(row) else {
+                cell.isEmptySlot = true
+                cell.remove = nil
+                cell.amount = nil
+                cell.name = row != sources.count ? "" : !blends || row > 1 ? "Drop a sound here" : row == 0 ? "Drop two to five sounds here" : "Drop another sound here"
+                cell.setAccessibilityLabel("Place \(row + 1), empty")
+                return cell
+            }
+            let source = sources[row]
+            cell.isEmptySlot = false
+            cell.name = studio.name(of: source)
+            cell.detail = source.start == nil ? clock(source.seconds)
+                : String(format: "%.2f to %.2f s", source.start ?? 0, source.end ?? 0)
+            cell.peaks = part(of: source)
+            cell.remove = { [studio] in studio.removeSource(row) }
+            cell.amount = amount(row)
+            cell.toolTip = source.path
+            cell.setAccessibilityLabel("\(row + 1), \(cell.name), \(cell.detail)")
+            return cell
+        }
+
+        private func amount(_ row: Int) -> AmountView? {
+            guard blends else { return nil }
+            var recipe = Recipe()
+            recipe.sources = sources
+            return AmountView(name: studio.name(of: sources[row]), amount: sources[row].amount, share: recipe.shares[row]) { [studio] in studio.setAmount(row, to: $0) }
+        }
+
+        private func part(of source: Source) -> [Float] {
+            guard let all = peaks[source.path], let start = source.start, let end = source.end, !all.isEmpty else { return peaks[source.path] ?? [] }
+            let whole = studio.sounds.first { $0.path == source.path }?.seconds ?? Overview.seconds(of: source.url) ?? end
+            let from = min(Int(start / whole * Double(all.count)), all.count - 1)
+            return Array(all[from..<max(min(Int(end / whole * Double(all.count)), all.count), from + 1)])
+        }
+
+        func tableView(_ table: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { StripedRow(row) }
+        func tableView(_ table: NSTableView, shouldSelectRow row: Int) -> Bool { sources.indices.contains(row) }
+
+        // Dragging
+
+        func tableView(_ table: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
+            guard sources.indices.contains(row) else { return nil }
+            let item = NSPasteboardItem()
+            item.setString("\(row)", forType: Coordinator.kind)
+            item.setString(sources[row].url.absoluteString, forType: .fileURL)
+            return item
+        }
+
+        private static func files(_ info: NSDraggingInfo) -> [URL] {
+            info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        }
+
+        /// The row that is being moved, if it comes from this list.
+        private static func moving(_ info: NSDraggingInfo) -> Int? {
+            info.draggingPasteboard.string(forType: kind).flatMap(Int.init)
+        }
+
+        func tableView(_ table: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int,
+                       proposedDropOperation operation: NSTableView.DropOperation) -> NSDragOperation {
+            let moves = Coordinator.moving(info) != nil
+            guard moves || (sources.count < Studio.mostSources && !Coordinator.files(info).isEmpty) else { return [] }
+            table.setDropRow(min(max(row, 0), sources.count), dropOperation: .above)
+            return moves ? .move : .copy
+        }
+
+        func tableView(_ table: NSTableView, acceptDrop info: NSDraggingInfo, row: Int, dropOperation: NSTableView.DropOperation) -> Bool {
+            if let from = Coordinator.moving(info) { studio.moveSource(from, to: min(row, sources.count)) }
+            else { studio.add(Coordinator.files(info), at: row) }
+            return true
+        }
+
+        // Commands
+
+        private var chosen: Int? {
+            guard let table else { return nil }
+            let row = table.clickedRow >= 0 ? table.clickedRow : table.selectedRow
+            return sources.indices.contains(row) ? row : nil
+        }
+
+        @objc func open() { if let row = chosen { studio.open(file: sources[row].url) } else { studio.chooseFiles() } }
+        func remove() { if let row = chosen { studio.removeSource(row) } }
+
+        func menuNeedsUpdate(_ menu: NSMenu) {
+            menu.removeAllItems()
+            guard let row = chosen else { menu.addItem(MenuAction("Open File…") { [studio] in studio.chooseFiles() }); return }
+            let source = sources[row]
+            menu.addItem(MenuAction("Open in the Player") { [studio] in studio.open(file: source.url) })
+            menu.addItem(MenuAction("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([source.url]) })
+            menu.addItem(.separator())
+            if row > 0 { menu.addItem(MenuAction("Move Up") { [studio] in studio.moveSource(row, to: row - 1) }) }
+            if row < sources.count - 1 { menu.addItem(MenuAction("Move Down") { [studio] in studio.moveSource(row, to: row + 2) }) }
+            menu.addItem(MenuAction("Remove") { [studio] in studio.removeSource(row) })
+        }
+    }
+}
+
+/// How much of a sound goes into the blend, and what share of it that makes.
+struct AmountView: View {
+    let name: String
+    let amount, share: Double
+    var isLight = false                     // the row is selected
+    let set: (Double) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            AquaSlider(label: "Amount of \(name)", value: Binding(get: { amount }, set: set), range: 0...1, usual: Source.usual)
+            Text("\(Int((share * 100).rounded()))%").font(Aqua.font()).foregroundStyle(isLight ? .white : .black)
+                .frame(width: 36, alignment: .trailing)
+                .accessibilityLabel("\(Int((share * 100).rounded())) percent of the blend")
+        }
+    }
+
+    init(name: String, amount: Double, share: Double, set: @escaping (Double) -> Void) {
+        (self.name, self.amount, self.share, self.set) = (name, amount, share, set)
+    }
+}
+
+/// A row of the sources, with a button that takes it out and, in a blend, a slider.
+final class SourceCell: SoundCell {
+    var remove: (() -> Void)? { didSet { button.isHidden = remove == nil } }
+    var amount: AmountView? { didSet { showAmount() } }
+    override var backgroundStyle: NSView.BackgroundStyle { didSet { showAmount() } }
+    private let button = NSButton()
+    private var slider: NSHostingView<AmountView>?
+
+    private static let cross = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { box in
+        NSColor(white: 0.55, alpha: 1).setFill()
+        NSBezierPath(ovalIn: box.insetBy(dx: 0.5, dy: 0.5)).fill()
+        let lines = NSBezierPath()
+        for (from, to) in [(NSPoint(x: 4.5, y: 4.5), NSPoint(x: 9.5, y: 9.5)), (NSPoint(x: 4.5, y: 9.5), NSPoint(x: 9.5, y: 4.5))] { lines.move(to: from); lines.line(to: to) }
+        NSColor.white.setStroke()
+        lines.lineWidth = 1.6
+        lines.stroke()
+        return true
+    }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        trailing = 28
+        button.isBordered = false
+        button.image = SourceCell.cross
+        button.imagePosition = .imageOnly
+        button.target = self
+        button.action = #selector(take)
+        button.toolTip = "Remove"
+        button.setAccessibilityLabel("Remove")
+        addSubview(button)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func layout() {
+        super.layout()
+        button.frame = NSRect(x: bounds.width - 24, y: bounds.midY - 9, width: 18, height: 18)
+        let width = slider == nil ? 0 : min(max(bounds.width * 0.42, 140), 210).rounded()
+        slider?.frame = NSRect(x: bounds.width - 28 - width, y: 0, width: width, height: bounds.height)
+        if trailing != 28 + width { trailing = 28 + width; needsDisplay = true }
+    }
+
+    private func showAmount() {
+        guard var amount else {
+            slider?.removeFromSuperview()
+            slider = nil
+            needsLayout = true
+            return
+        }
+        amount.isLight = backgroundStyle == .emphasized
+        if let slider { slider.rootView = amount; return }
+        let view = NSHostingView(rootView: amount)
+        view.sizingOptions = []
+        addSubview(view)
+        slider = view
+        needsLayout = true
+    }
+
+    @objc private func take() { remove?() }
+}

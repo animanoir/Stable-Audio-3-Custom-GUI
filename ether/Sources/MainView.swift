@@ -1,0 +1,232 @@
+import SwiftUI
+
+/// The whole window. From top to bottom: what to make, what to make it from and how, and what came out.
+struct MainView: View {
+    @EnvironmentObject private var studio: Studio
+    @Environment(\.openWindow) private var openWindow
+    @Local private var keys: Any?
+    var tab = 0                         // the settings to begin with
+
+    private let margin: CGFloat = 16, bar: CGFloat = 28, header: CGFloat = 26, box: CGFloat = 112, side: CGFloat = 300, list: CGFloat = 264
+
+    var body: some View {
+        GeometryReader { space in
+            let place = CGSize(width: space.size.width - margin * 3 - side, height: box), top = bar + header
+            ZStack(alignment: .topLeading) {
+                Metal()
+                VStack(spacing: 0) {
+                    TitleBar(title: "Ether").padding(.horizontal, -margin)
+                    HStack(alignment: .top, spacing: margin) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            PromptHeader().frame(width: place.width, height: header, alignment: .top)
+                            Color.clear.frame(width: place.width, height: place.height)     // PromptBox goes here
+                        }
+                        CommandView().frame(width: side, height: box + header)
+                    }
+                    TagBar().padding(.top, 10)
+                    HStack(alignment: .top, spacing: margin) {
+                        SoundsView().frame(width: list)
+                        SourcesView().frame(maxWidth: .infinity)
+                        SettingsView(tab: tab).frame(maxWidth: .infinity)
+                    }
+                    .padding(.top, 14).padding(.bottom, 12)
+                    DeckView().frame(height: 132)
+                    HStack {
+                        if studio.options.meterRate > 0 { Meters(studio: studio, rate: studio.options.meterRate) }
+                        Spacer()
+                        Button("Options…") { openWindow(id: "options") }.buttonStyle(AquaButton())
+                        Button("Models…") { openWindow(id: "models") }.buttonStyle(AquaButton())
+                    }
+                    .padding(.top, 10).padding(.bottom, 12)
+                }
+                .padding(.horizontal, margin)
+                PromptBox(place: place, limit: CGSize(width: space.size.width - margin * 2, height: space.size.height - top - margin))
+                    .offset(x: margin, y: top)
+            }
+        }
+        .ignoresSafeArea()
+        .preferredColorScheme(.light)
+        .onAppear(perform: listenForSpace)
+    }
+
+    /// Space plays and pauses, unless something is being written. Where Tab goes to every control
+    /// (a system setting), Space keeps pressing the one that has been reached.
+    private func listenForSpace() {
+        guard keys == nil else { return }
+        keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [studio] event in
+            guard event.keyCode == 49, event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
+                  let window = event.window, !["models", "options"].contains(where: { window.identifier?.rawValue.contains($0) == true }),
+                  !(window.firstResponder is NSText), !(window.firstResponder is HintDot) else { return event }
+            let onList = window.firstResponder is NSTableView || window.firstResponder is WaveSurface || window.firstResponder === window
+            if NSApp.isFullKeyboardAccessEnabled, !onList { return event }
+            studio.player.toggle()
+            return nil
+        }
+    }
+}
+
+struct Heading: View {
+    let text: String
+    let hint: String?
+    init(_ text: String, hint: String? = nil) { (self.text, self.hint) = (text, hint) }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(text).font(Aqua.font(12, bold: true)).foregroundStyle(.black).etched()
+            if let hint { HintButton(hint) }
+        }
+    }
+}
+
+/// The display that says what is happening, and the button that makes it happen.
+struct CommandView: View {
+    @EnvironmentObject private var studio: Studio
+    @EnvironmentObject private var status: Status
+
+    var body: some View {
+        VStack(spacing: 9) {
+            ZStack {
+                Screen()
+                VStack(spacing: 5) {
+                    Text(status.line).font(Aqua.font(12, bold: true)).lineLimit(1)
+                    if let progress = status.progress { gauge(progress) }
+                    if let warning = status.warning, status.progress == nil {
+                        Text(warning).font(Aqua.font(10)).lineSpacing(1.5).lineLimit(4).multilineTextAlignment(.center).minimumScaleFactor(0.85)
+                    } else {
+                        Text(status.detail ?? summary).font(Aqua.font(10)).lineLimit(2).multilineTextAlignment(.center)
+                    }
+                }
+                .foregroundStyle(Aqua.segment)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+            }
+            .accessibilityElement(children: .combine)
+            button
+        }
+    }
+
+    /// Black on green, with a square for every part that is done.
+    private func gauge(_ progress: Double) -> some View {
+        GeometryReader { space in
+            ZStack(alignment: .leading) {
+                Rectangle().strokeBorder(Aqua.segment.opacity(0.8), lineWidth: 1)
+                Rectangle().fill(Aqua.segment.opacity(0.85)).padding(2)
+                    .frame(width: max(space.size.width * min(progress, 1), 4), alignment: .leading)
+            }
+        }
+        .frame(width: 230, height: 10)
+        .accessibilityLabel("Progress")
+        .accessibilityValue("\(Int(progress * 100))%")
+    }
+
+    @ViewBuilder private var button: some View {
+        switch studio.phase {
+        case .working: wide("Stop", prominent: false) { studio.cancel() }.help("Stop (⌘.)")
+        case .missing: wide("Choose Folder…") { studio.chooseRoot() }
+        case .stopped: wide("Start Again") { studio.start() }
+        case .starting, .ready: wide("Generate") { studio.generate() }.disabled(studio.phase != .ready).help("Generate (⌘↩)")
+        }
+    }
+
+    private func wide(_ name: String, prominent: Bool = true, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(name).frame(maxWidth: .infinity) }.buttonStyle(AquaButton(prominent: prominent, size: 15))
+    }
+
+    /// What Generate will do.
+    private var summary: String {
+        let recipe = studio.recipe, count = recipe.sources.filter { !recipe.blends || $0.amount > 0 }.count
+        var text = "\(ModelStore.title(recipe.model)), \(NumberField.show(recipe.seconds, 2)) s, \(recipe.steps == 1 ? "1 step" : "\(recipe.steps) steps")"
+        if count > 0 { text += count == 1 ? ", from one sound" : recipe.blends ? ", a blend of \(count) sounds" : ", from \(count) sounds" }
+        if studio.variations > 1 { text += ", \(studio.variations) variations" }
+        return text
+    }
+}
+
+struct SoundsView: View {
+    @EnvironmentObject private var studio: Studio
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Heading("Sounds")
+                Spacer()
+                Text(studio.sounds.count == 1 ? "1 sound" : "\(studio.sounds.count) sounds").font(Aqua.font(10)).foregroundStyle(Aqua.faint).etched()
+            }
+            .frame(height: 20)
+            SoundList(sounds: studio.sounds, current: studio.current?.id, studio: studio)
+                .overlay {
+                    if studio.sounds.isEmpty {
+                        Text("Your sounds appear here and are saved in \(studio.libraryName).")
+                            .font(Aqua.font()).foregroundStyle(.black.opacity(0.5)).multilineTextAlignment(.center).padding(24)
+                    }
+                }
+                .padding(1).background(Color.white).overlay(Inset())
+        }
+    }
+}
+
+/// Five places for sounds, and what becomes of them: in Sources they are lined up, in Blend they are one.
+struct SourcesView: View {
+    @EnvironmentObject private var studio: Studio
+
+    var body: some View {
+        let recipe = studio.recipe
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                AquaTabs(names: ["Sources", "Blend"], selection: Binding(get: { recipe.blends ? 1 : 0 }, set: { studio.recipe.blends = $0 == 1 }))
+                HintButton(recipe.blends ? "blend" : "sources").id(recipe.blends)
+                Spacer()
+                Button("Open File…") { studio.chooseFiles() }.buttonStyle(AquaButton())
+            }
+            .frame(height: 20)
+            GeometryReader { space in
+                SourceList(sources: recipe.sources, blends: recipe.blends,
+                           rowHeight: ((space.size.height - 2) / CGFloat(Studio.mostSources)).rounded(.down), studio: studio)
+                    .padding(1).background(Color.white).overlay(Inset())
+            }
+            .frame(minHeight: 162)
+            VStack(spacing: 3) { if recipe.blends { blending } else { combining } }
+                .frame(height: 113, alignment: .top)            // the same in both, so that nothing jumps
+                .padding(10)
+                .background(Tray())
+                .padding(.top, 2)
+        }
+    }
+
+    @ViewBuilder private var combining: some View {
+        let recipe = studio.recipe, connects = recipe.method == .connect
+        Setting(name: "Combine", hint: "method", width: 74) {
+            AquaPopup(label: "Combine", selection: $studio.recipe.method, options: [(.sequence, "One after another"), (.connect, "Keep and connect")])
+        }
+        Setting(name: "Change", hint: "change", width: 74) {
+            Dial(label: "Change", value: $studio.recipe.change, range: 0.01...1, usual: 0.45, scale: 100, unit: "%")
+        }
+        .disabled(recipe.sources.isEmpty || connects)
+        Setting(name: "Crossfade", hint: "crossfade", width: 74) {
+            Dial(label: "Crossfade", value: $studio.recipe.crossfade, range: 0...10, step: { _ in 0.05 }, usual: 0.5, decimals: 2, unit: "s")
+        }
+        .disabled(recipe.sources.count < 2 || connects)
+        Setting(name: "Gap", hint: "gap", width: 74) {
+            Dial(label: "Gap", value: $studio.recipe.gap, range: 0.1...30, step: { _ in 0.1 }, usual: 2, decimals: 1, unit: "s")
+        }
+        .disabled(recipe.sources.isEmpty || !connects)
+    }
+
+    @ViewBuilder private var blending: some View {
+        let amounts = Set(studio.recipe.sources.map(\.amount))
+        Setting(name: "Melt", hint: "melt", width: 74) {
+            Dial(label: "Melt", value: $studio.recipe.melt, range: 0...1, usual: 0.9, scale: 100, unit: "%")
+        }
+        .disabled(amounts.isEmpty)
+        HStack {
+            Text("each sound")
+            Spacer()
+            Text("one new sound")
+        }
+        .font(Aqua.font(10)).foregroundStyle(Aqua.faint).etched()
+        .padding(.leading, 82).padding(.trailing, 95)           // under the slider
+        Setting(name: "Amounts", hint: "amounts", width: 74) {
+            Button("Make Equal") { studio.makeAmountsEqual() }.buttonStyle(AquaButton()).disabled(amounts.count < 2)
+        }
+        .padding(.top, 8)
+    }
+}

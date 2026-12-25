@@ -1,0 +1,67 @@
+# Ether
+
+A Mac app for improvising sounds with Stable Audio 3, made to look like a Mac from the early 2000s. SwiftUI and AppKit in front, the MLX runtime in `optimized/mlx` behind. Everything runs on your Mac.
+
+## Open it
+
+Double-click `Ether.app`, or drag it to the Dock. If it isn't there, build it (needs an Apple Silicon Mac, macOS 14 or later, the Xcode command line tools, and `optimized/mlx/install.sh` already run):
+
+```bash
+./ether/build.sh
+```
+
+The first time you open a new build, macOS asks to let Ether into the folder the repository is in, such as Documents. Allow it: the models are read from there, and Ether waits until you do.
+
+The app needs this repository to stay on disk. If you move one of them, Ether asks where the folder is when it can't find it.
+
+## Use it
+
+- **Prompt.** Sent exactly as you type it. Drag the lower right corner to make the box larger, over the rest of the window; Escape gives it its size back. What the model can't read anymore turns grey. Clear empties the box, and ⌘Z brings the text back.
+- **Preset.** Saves the prompt with every setting in the window, and brings it all back. Leave out the prompt or the sources when you save, and the preset works with whatever you have there. The menu also brings back what you had before.
+- **Track type to BPM.** These write the descriptors the model was trained on into the prompt, where you can see and edit them.
+- **Sources.** Drop up to five sounds, from the list on the left, from Finder or from a music program. Drag them into order: top is the start. Combine them one after another, or keep them untouched and let the model connect them.
+- **Blend.** The other tab over the same five places: the sounds come out as one. The slider beside each sets how much of it goes in, and Melt goes from hearing each of them to one new sound. It works without a prompt.
+- **Player.** Drag across the wave to select a part, hold Shift to add more parts, and press Redo Part. The rest of the sound stays as it was, and the result is a new sound: the old one stays in the list. You can also open any audio file here by dropping it.
+- **Sounds.** Everything you make, saved as WAV in `~/Music/Ether` or the folder you choose in Options. Click to play, drag into Ableton, and right-click to bring back the settings a sound was made with.
+- **Options…** What belongs to the app and not to a sound: how often the CPU and GPU meters measure (1 to 60 fps, or off), how long models stay in memory, where sounds are saved, and whether they play when they are ready.
+- **Question marks.** Each explains its control and suggests something to try. There are ten ideas for each, and every visit shows the next one. They are in `Resources/Hints.md`, to edit as you like.
+- **Models…** Installs models and checks for newer versions. Nothing is downloaded until you press a button there.
+
+| Key | What it does |
+|---|---|
+| ⌘Return | Generate |
+| ⇧⌘Return | Redo the selected part |
+| ⌘. | Stop |
+| Space | Play and pause, unless you are writing |
+| ⌘O | Open files as sources |
+| ⌘U | Use the open sound, or its selected parts, as a source |
+| ⌘S, ⇧⌘S | Save the preset, or save it under another name |
+| ⌘, | Options |
+
+Double-click any slider to go back to the usual value, which the small tick marks.
+
+## Where each option is
+
+| Option | Control |
+|---|---|
+| `--prompt`, `--negative-prompt` | Prompt, Avoid |
+| `--model`, `--dit` | Model |
+| `--seconds`, `--duration` | Length |
+| `--steps`, `--cfg`, `--seed`, `--batch-size` | Steps, Guidance, Seed, Variations |
+| `--init-audio` | Sources and Blend |
+| `--init-noise-level` | Change, Melt in Blend (where 100% is a level of 0.5), or Starting noise when there are no sources |
+| `--inpaint-range` | The selection in the player, and Keep and connect in Combine |
+| `--lora`, `--lora-strength` | LoRA |
+| `--apg`, `sampler_type`, `duration_padding_sec` | Softening, Sampler and Tail room, in Advanced |
+| `--decoder`, `--dit-dtype`, `--chunked-decode` | Decoder, Precision and Decode in pieces, in Advanced |
+| `--free-models`, `--play`, `--out` | Keep models in memory, Play when ready and Save sounds in, in Options |
+
+## How it fits together
+
+`engine.py` is a long-lived process that speaks JSON lines with the app (`Sources/Engine.swift`). `pipeline.py` makes one sound, using the parts of `optimized/mlx/scripts/sa3_gradio.py`. `downloads.py` lists, checks and fetches models. `Sources/Studio.swift` holds the state of the app, and `Sources/Aqua.swift` the controls.
+
+A preset is a JSON file in `~/Music/Ether/Presets`, named after the preset, which can be copied, edited or sent to someone else. Sources and LoRAs are only named in it.
+
+Doing nothing costs less than 1% of a CPU core. After five minutes without a sound (or the time set in Options), the engine gives back about 7 GB of memory, and loads it again when Ether comes forward.
+
+`attic/` keeps earlier designs that may come back. They aren't built.
