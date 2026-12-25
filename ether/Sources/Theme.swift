@@ -68,6 +68,7 @@ enum Surface {
 /// What can be pressed, moved or filled.
 enum Control {
     case button(isMain: Bool), popup, checkbox, tab(Int, of: Int), field
+    case favorites                          // the star above the list of sounds. If it is on, only they are shown
     case rail, usual, knob                  // of a slider. The second marks the usual value
     case focus                              // over a field that is being written in
     case play, light(Light), grip
@@ -90,7 +91,7 @@ enum Drawing {
     case selection                          // behind a selected row. It is on in the list that has the focus
     case tile                               // behind the small wave in a row
     case slot, thumb                        // of a scroller
-    case help, remove                       // the two small signs
+    case help, remove, favorite             // the small signs. The last one is on beside a favorite
     case graph, cells([NSRect])             // the boxes of the meters, before anything is measured
 }
 

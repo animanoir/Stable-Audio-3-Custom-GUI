@@ -1,7 +1,8 @@
 """From the settings of a sound to its samples.
 
 The steps are those of optimized/mlx/scripts/sa3_gradio.py:run_generation, and for everything that
-function can do the audio is the same to the bit, except when it starts from a sound (see `falling`).
+function can do the audio is the same to the bit, except when it starts from a sound (see `falling`)
+or is louder than a file can play (see `fitted`).
 They are written out here because Ether also needs several source sounds in order, several regions at
 once, other samplers, the base models and extra room at the end. Models, samplers and LoRA merging
 still come from the runtime.
@@ -12,12 +13,15 @@ from __future__ import annotations
 import copy
 import gc
 import hashlib
+import json
 import math
 from collections import OrderedDict
+from pathlib import Path
 
 import mlx.core as mx
 import numpy as np
 import sa3_gradio as rt
+import soundfile as sf
 from models.defs.lora_merge import LoraError, apply_conditioner_lora
 from weights import is_present
 
@@ -25,6 +29,7 @@ RATE = rt.SAMPLE_RATE
 FRAME = rt.SAMPLES_PER_LATENT  # samples per latent frame, about 93 ms
 TOKENS = 256  # what the text encoder reads; anything longer is cut off
 SEAM = 882  # samples of crossfade between kept and new audio, 20 ms
+LOUDEST = 0.89  # where the peak of a sound goes that was over 1, so -1 dB
 TUNED = 8  # steps the post-trained models were tuned for
 MELTED = 0.83  # the noise level that Melt goes up to: above it, little is left of the sounds of a blend
 
@@ -124,13 +129,52 @@ def pick_encoder(decoder: str) -> str:
 
 def read(path: str, start: float | None = None, end: float | None = None) -> np.ndarray:
     """Stereo float32 at 44.1 kHz from any common format, optionally only a part of it."""
-    audio = rt.read_audio_any(path)
+    audio = _fine(path)
+    if audio is None:
+        audio = rt.read_audio_any(path)
     a = int(round((start or 0) * RATE))
     b = audio.shape[1] if end is None else int(round(end * RATE))
     part = audio[:, max(a, 0) : max(b, a + 1)]
     if part.shape[1] < RATE // 50:
         raise ValueError("One of the source sounds is empty or shorter than 20 ms.")
     return part
+
+
+def _fine(path: str) -> np.ndarray | None:
+    """A file with more than 16 bits, such as Ether's own, just as it is. The runtime would round it to 16 bits
+    and cut off what is over 1. None if it has to be converted anyway."""
+    try:
+        info = sf.info(path)
+        if info.samplerate != RATE or info.subtype not in ("FLOAT", "PCM_24", "PCM_32"):
+            return None
+        audio = sf.read(path, dtype="float32", always_2d=True)[0].T
+    except sf.LibsndfileError:
+        return None
+    return np.ascontiguousarray(audio[:2] if len(audio) > 1 else np.repeat(audio, 2, axis=0))
+
+
+def write(path: str, audio: np.ndarray) -> None:
+    """A WAV in 32-bit float, so that parts kept from another sound stay the same to the bit."""
+    sf.write(path, audio.T, RATE, format="WAV", subtype="FLOAT")
+
+
+def fitted(audio: np.ndarray) -> tuple[np.ndarray, float]:
+    """The models go up to 10 dB over what a file can play when they make something loud. The runtime cuts that
+    off, which distorts it. Here the whole sound is turned down instead. Also returns by how much."""
+    peak = float(np.abs(audio).max())
+    gain = LOUDEST / peak if peak > 1 else 1.0
+    return (audio * np.float32(gain) if gain < 1 else audio), gain
+
+
+def gain_of(path: str) -> float:
+    """How much `fitted` turned down this file. The model goes on at its own level, not at the one of the file, so
+    whatever is made from a sound has to undo this first. 1 for any other file, and for Ether's before 1.2."""
+    file = Path(path)
+    try:
+        gain = float(json.loads((file.parent / ".ether" / f"{file.stem}.json").read_text()).get("gain", 1))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 1.0
+    return gain if 0 < gain <= 1 else 1.0
 
 
 def encode(audio: np.ndarray, codec: str, T: int, dtype) -> mx.array:
@@ -326,8 +370,8 @@ def pick_sampler(job: dict) -> str:
 # ── One sound ────────────────────────────────────────────────────────────────
 
 
-def make(job: dict, on_step=lambda i, n: None, on_decode=lambda: None, cancelled=lambda: False) -> np.ndarray:
-    """Stereo float32 samples for one job. See engine.py for its fields."""
+def make(job: dict, on_step=lambda i, n: None, on_decode=lambda: None, cancelled=lambda: False) -> tuple[np.ndarray, float]:
+    """Stereo float32 samples for one job, and how much they were turned down. See engine.py for its fields."""
     mx.set_default_device(mx.gpu)
     name, steps, seed = job["model"], max(int(job["steps"]), 1), int(job["seed"])
     seconds = float(min(max(job["seconds"], 0.5), rt.MAX_SECONDS[name]))
@@ -346,6 +390,7 @@ def make(job: dict, on_step=lambda i, n: None, on_decode=lambda: None, cancelled
 
     # What the sound starts from (guide, in latents) and what must stay as it is (kept, outside the spans).
     guide = kept = None
+    gain = 1.0  # from the level of the model to the one of `kept`
     spans: list[tuple[int, int]] = []
     sigma = float(job.get("start", 1.0))
     origin, region = job["from"], job.get("region")
@@ -354,15 +399,15 @@ def make(job: dict, on_step=lambda i, n: None, on_decode=lambda: None, cancelled
         raise ValueError("There is no sound to start from.")
     codec = pick_encoder(decoder_name) if sources or region else ""
     if region:
-        kept = read(region["path"])
+        kept, gain = read(region["path"]), gain_of(region["path"])
         if kept.shape[1] > rt.MAX_SECONDS[name] * RATE:
             raise ValueError(f"This sound is too long for {TITLES[name]}, which can handle {rt.MAX_SECONDS[name]} seconds.")
         size = min(size, kept.shape[1])
         spans = sorted((int(round(a * RATE)), int(round(b * RATE))) for a, b in region["spans"])
         change = float(region.get("change", 1.0))
-        guide, sigma = (encode(kept, codec, T, dtype), change) if change < 1 else (None, 1.0)
+        guide, sigma = (encode(kept / np.float32(gain), codec, T, dtype), change) if change < 1 else (None, 1.0)
     elif sources:
-        clips = [read(s["path"], s.get("start"), s.get("end")) for s in sources]
+        clips = [read(s["path"], s.get("start"), s.get("end")) / np.float32(gain_of(s["path"])) for s in sources]
         if origin == "blend":
             guide = blend(clips, [float(s.get("amount", 0.5)) for s in sources], codec, T).astype(dtype)
             sigma = MELTED * min(max(float(job.get("melt", 0.9)), 0), 1)
@@ -407,7 +452,7 @@ def make(job: dict, on_step=lambda i, n: None, on_decode=lambda: None, cancelled
         noise = guide * (1.0 - sigma) + noise * sigma
     context = paste = None
     if kept is not None:
-        latents = encode(kept, codec, T, dtype)
+        latents = encode(kept / np.float32(gain), codec, T, dtype)
         keep = np.ones((1, 1, T), dtype=np.float32)
         for a, b in spans:
             keep[:, :, a // FRAME : math.ceil(b / FRAME)] = 0
@@ -477,8 +522,9 @@ def make(job: dict, on_step=lambda i, n: None, on_decode=lambda: None, cancelled
     if not np.isfinite(audio).all():
         raise RuntimeError("The model returned unusable audio with these settings. Try another seed, or a lower Guidance.")
     if kept is not None:
-        audio = splice(kept, audio, spans)
-    return np.clip(audio, -1, 1)
+        audio = splice(kept, audio * np.float32(gain), spans)
+    audio, more = fitted(audio)
+    return audio, gain * more
 
 
 def decode(latents: mx.array, name: str, T: int, chunks: bool) -> np.ndarray:

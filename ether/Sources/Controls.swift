@@ -241,7 +241,9 @@ struct LineField: View {
     @Binding var text: String
     var alignment = TextAlignment.leading
     var live: (String) -> Bool = { _ in true }
+    var placeholder = ""
     var startsFocused = false
+    var calls = 0                       // whenever this goes up, the field gets the keyboard
     var onReturn: () -> Void = {}
     @Environment(\.isEnabled) private var enabled
     @Environment(\.theme) private var theme
@@ -251,7 +253,7 @@ struct LineField: View {
     @Local private var known = ""       // the text as this field last read or left it
 
     var body: some View {
-        TextField(label, text: $draft, prompt: Text(""))
+        TextField(label, text: $draft, prompt: Text(placeholder).foregroundStyle(theme.ink(.placeholder)))
             .textFieldStyle(.plain).font(theme.font(11)).inked(.value).tint(theme.ring).multilineTextAlignment(alignment)
             .labelsHidden()
             .padding(.horizontal, 5).frame(height: 20)
@@ -264,6 +266,7 @@ struct LineField: View {
                 take()
                 if startsFocused { DispatchQueue.main.async { focused = true } }
             }
+            .onChange(of: calls) { focused = true }
             .onChange(of: text) { if text != known { take() } }
             .onChange(of: draft) {
                 guard focused, draft != text, live(draft) else { return }

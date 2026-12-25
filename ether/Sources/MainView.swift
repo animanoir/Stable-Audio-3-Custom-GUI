@@ -148,20 +148,24 @@ struct CommandView: View {
 
 struct SoundsView: View {
     @EnvironmentObject private var studio: Studio
+    @Local private var sieve = Sieve()
 
     var body: some View {
+        let count = studio.sounds.count, shown = studio.sounds.filter { sieve.keeps($0, isFavorite: studio.isFavorite($0)) }
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Heading("Sounds")
-                Spacer()
-                Text(studio.sounds.count == 1 ? "1 sound" : "\(studio.sounds.count) sounds").typeset(10, side: .trailing).inked(.faint).etched()
+            HStack(spacing: 6) {
+                Heading("Sounds", hint: "sounds")
+                LineField(label: "Find a sound", text: $sieve.text, placeholder: "Find in \(count == 1 ? "1 sound" : "\(count) sounds")", calls: studio.seeking)
+                    .onExitCommand { sieve.text = "" }
+                    .padding(.leading, 2)
+                FavoritesButton(isOn: $sieve.onlyFavorites)
             }
             .frame(height: 20)
             .banded(isWide: false, above: 3, below: 6, after: 8)
-            SoundList(sounds: studio.sounds, current: studio.current?.id, studio: studio)
+            SoundList(sounds: shown, current: studio.current?.id, favorites: studio.favorites, isNarrowed: !sieve.isOpen, studio: studio)
                 .overlay {
-                    if studio.sounds.isEmpty {
-                        Text("Your sounds appear here and are saved in \(studio.libraryName).")
+                    if shown.isEmpty {
+                        Text(count == 0 ? "Your sounds appear here and are saved in \(studio.libraryName)." : sieve.nothing)
                             .typeset(side: .center).inked(.text(0.5)).multilineTextAlignment(.center).padding(24)
                     }
                 }

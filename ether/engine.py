@@ -24,7 +24,6 @@ import sys
 import threading
 import time
 import traceback
-import wave
 from pathlib import Path
 
 # The protocol owns the real stdout. Everything the runtime prints goes to stderr.
@@ -102,7 +101,7 @@ def main() -> None:
 
     mx.set_cache_limit(SPARE_MEMORY)
 
-    def save(folder: Path, audio, recipe: dict, seed: int, region: dict | None, title: str, started: float) -> str:
+    def save(folder: Path, audio, gain: float, recipe: dict, seed: int, region: dict | None, title: str, started: float) -> str:
         """Write the WAV and, beside it in .ether, how it was made. Returns the path of the latter."""
         (folder / ".ether").mkdir(parents=True, exist_ok=True)
         words = " ".join(re.sub(r"[^\w\s-]", "", title or recipe["prompt"]).split())[:60].strip() or "untitled"
@@ -111,19 +110,14 @@ def main() -> None:
         while (folder / f"{name}.wav").exists():
             name, copy = f"{stem} {copy}", copy + 1
         path = folder / f"{name}.wav"
-        with wave.open(str(path), "wb") as file:
-            file.setnchannels(2)
-            file.setsampwidth(2)
-            file.setframerate(pipeline.RATE)
-            # Rounded, not cut, so that parts kept from another sound stay the same to the bit.
-            file.writeframes(np.rint(audio.T * 32767).astype("<i2").tobytes())
+        pipeline.write(str(path), audio)
         loudest = np.abs(audio).max(axis=0)
         edges = np.linspace(0, len(loudest), min(PEAKS, len(loudest)) + 1).astype(int)
         peaks = np.maximum.reduceat(loudest, edges[:-1])
         record = {
             "path": str(path), "title": title, "prompt": recipe["prompt"], "model": recipe["model"], "seed": seed,
             "seconds": audio.shape[1] / pipeline.RATE, "created": time.time(), "took": round(time.time() - started, 2),
-            "recipe": {**recipe, "seed": seed}, "region": region,
+            "recipe": {**recipe, "seed": seed}, "region": region, "gain": gain,
             "peaks": np.round(peaks / max(float(peaks.max()), 1e-6), 3).astype(float).tolist(),
         }
         details = folder / ".ether" / f"{name}.json"
@@ -138,13 +132,13 @@ def main() -> None:
                 raise FileNotFoundError(f"This file is no longer there: {path}")
         for index, seed in enumerate(seeds):
             started = time.time()
-            audio = pipeline.make(
+            audio, gain = pipeline.make(
                 {**recipe, "seed": seed, "region": region},
                 on_step=lambda i, n, index=index: send("step", i=i, n=n, index=index, count=len(seeds)),
                 on_decode=lambda index=index: send("decoding", index=index, count=len(seeds)),
                 cancelled=cancel.is_set,
             )
-            record = save(Path(job["folder"]), audio, recipe, seed, region, job.get("title", ""), started)
+            record = save(Path(job["folder"]), audio, gain, recipe, seed, region, job.get("title", ""), started)
             send("done", record=record, index=index, count=len(seeds))
         send("finished")
 

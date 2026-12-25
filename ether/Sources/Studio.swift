@@ -40,6 +40,8 @@ final class Studio: ObservableObject {
 
     @Published private(set) var sounds: [Sound] = []
     @Published private(set) var current: Sound?
+    @Published var favorites: Set<String> = []                  // the names of their files. See Favorites.swift
+    @Published var seeking = 0                                  // goes up when the field above the sounds is asked for
     @Published var parts: [ClosedRange<Double>] = []            // selected in the current sound
     @Published var partChange = 1.0
 
@@ -299,7 +301,7 @@ final class Studio: ObservableObject {
             return
         }
         Engine.library = url
-        sounds = []
+        (sounds, favorites) = ([], [])
         loadSounds()
         status.warning = "New sounds are saved in \(libraryName)."
     }
@@ -419,6 +421,7 @@ final class Studio: ObservableObject {
                     guard let self else { return }
                     if error != nil { self.status.warning = "\(sound.title) could not be moved to the Trash."; return }
                     self.sounds.removeAll { $0.id == sound.id }
+                    if self.isFavorite(sound) { self.setFavorite([sound], false) }
                     self.recipe.sources.removeAll { $0.path == sound.path }
                 }
             }
@@ -437,6 +440,7 @@ final class Studio: ObservableObject {
                 guard let self, library == Engine.library else { return }
                 let made = Set(self.sounds.map(\.id))           // while this was loading
                 self.sounds += found.filter { !made.contains($0.id) }
+                self.favorites = Studio.readFavorites() ?? []       // only now: one may have been added meanwhile
                 if self.current == nil, let latest = self.sounds.first { self.show(latest, play: false) }
             }
         }

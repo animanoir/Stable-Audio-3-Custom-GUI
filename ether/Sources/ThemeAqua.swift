@@ -77,6 +77,11 @@ private enum Aqua {
             Rectangle().fill(.white)
                 .overlay(Rectangle().strokeBorder(LinearGradient(colors: [Color(hex: 0x7E7E7E), Color(hex: 0xC4C4C4)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
                 .overlay(alignment: .top) { Rectangle().fill(.black.opacity(0.10)).frame(height: 1).padding(.horizontal, 1).offset(y: 1) }
+        case .favorites:
+            Gel(shape: RoundedRectangle(cornerRadius: 5), tint: state.isOn ? .blue : .clear)
+                .overlay {
+                    Star().fill(.black.opacity(state.isOn ? 0.85 : 0)).overlay(Star().stroke(.black.opacity(0.75), lineWidth: 1)).frame(width: 12, height: 12)
+                }
         case .rail:
             Capsule().fill(LinearGradient(colors: [Color(hex: 0x8E8E8E), Color(hex: 0xDADADA), Color(hex: 0xF4F4F4)], startPoint: .top, endPoint: .bottom))
                 .overlay(Capsule().strokeBorder(.black.opacity(0.45), lineWidth: 1))
@@ -164,6 +169,12 @@ private enum Aqua {
             NSColor.white.setStroke()
             lines.lineWidth = 1.6
             lines.stroke()
+        case .favorite:
+            let star = NSBezierPath(cgPath: Star().path(in: rect.insetBy(dx: 1, dy: 1)).cgPath)
+            let ink = state.isInSelection ? NSColor.white : NSColor(white: 0, alpha: state.isOn || state.isHovered ? 0.75 : 0.34)     // also on a gray row
+            ink.set()
+            if state.isOn { star.fill() }
+            star.stroke()
         case .graph:                // like the monitor in Utilities
             box(rect)
             NSColor(red: 0.02, green: 0.26, blue: 0.045, alpha: 1).setFill()

@@ -494,6 +494,21 @@ How the app looks: its colours, its type and the shapes of the controls. Every c
 - Two people, two themes: whoever sits down changes it, and answers the last sound in the list.
 - Take a picture of the window with the wave of your best sound in it. That's the cover.
 
+## Sounds
+key: sounds
+Everything you make, the newest first. The field finds sounds by words in their name or prompt, in any order. The star beside a sound makes it a favorite, and the one above the list shows only those. Drag a sound into Ableton or into Sources, or right-click it for more. A loud sound is turned down as a whole, so that nothing is cut off.
+
+- Mark first, judge later. Listen to twenty in a row with the arrow keys, press ⌘D for each that makes you look up, and only then ask why.
+- Show only favorites and drag the first five into Blend. That is your taste, averaged.
+- Search for a word you use all the time. The list is everything that word has ever meant to the model.
+- Mark the worst ones instead. A folder of beautiful mistakes is a sample library nobody else has.
+- Search for an instrument, then for a mood. A sound that turns up in both is a good source for the next one.
+- Take the star off one favorite every time you add one. Ten is enough for a record.
+- Search for a word you never wrote. If nothing comes up, that's your next prompt.
+- Right-click an old favorite, choose Bring Back Its Settings and change only the seed. You get its siblings.
+- Select several with ⌘ and use them as sources in one go, in the order of the list.
+- Play the last sound of the list, then the first. That is how far you've come.
+
 ## Prompt Only
 key: alone
 flag: --prompt

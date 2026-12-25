@@ -65,6 +65,11 @@ private enum Metalheart {
                 .clipShape(shape)
         case .field:
             Flat(shape: Rectangle(), state: state, ring: nil)           // it has .focus
+        case .favorites:
+            Flat(shape: Cut(), state: state, isInked: state.isOn)
+                .overlay {
+                    Star().fill(state.isOn ? light : .clear).overlay(Star().stroke(state.isOn ? light : soft, lineWidth: 1)).frame(width: 11, height: 11)
+                }
         case .focus:
             Rectangle().strokeBorder(accent, lineWidth: 2)
         case .rail:
@@ -145,6 +150,11 @@ private enum Metalheart {
             NSColor(state.isHovered ? light : soft).setStroke()
             sign.lineWidth = 1.2
             sign.stroke()
+        case .favorite:
+            let star = NSBezierPath(cgPath: Star().path(in: rect.insetBy(dx: 1, dy: 1)).cgPath)
+            NSColor(state.isInSelection ? light : state.isOn || state.isHovered ? strong : soft.opacity(0.55)).set()
+            if state.isOn { star.fill() }
+            star.stroke()
         }
     }
 

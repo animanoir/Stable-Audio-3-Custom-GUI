@@ -97,6 +97,7 @@ class SoundCell: NSTableCellView {
     var peaks: [Float]? { didSet { needsDisplay = true } }
     var isEmptySlot = false { didSet { needsDisplay = true } }
     var trailing: CGFloat = 8               // room kept free on the right
+    var detailTrailing: CGFloat = 8         // the same for the second line, if it needs more
     var theme = Theme.aqua { didSet { if theme.id != oldValue.id { needsDisplay = true } } }
     override var isFlipped: Bool { true }
     override var backgroundStyle: NSView.BackgroundStyle { didSet { needsDisplay = true } }
@@ -118,7 +119,7 @@ class SoundCell: NSTableCellView {
         x = tile.maxX + 8
         let width = bounds.width - x - trailing
         draw(name, 11, ink(1), at: x, y: bounds.midY - 15, width: width)
-        draw(detail, 10, ink(isSelected ? 0.85 : 0.6), at: x, y: bounds.midY + 1, width: width)
+        draw(detail, 10, ink(isSelected ? 0.85 : 0.6), at: x, y: bounds.midY + 1, width: min(width, bounds.width - x - detailTrailing))
     }
 
     private func draw(_ text: String, _ size: CGFloat, bold: Bool = false, _ ink: Ink, at x: CGFloat, y: CGFloat, width: CGFloat) {
@@ -147,6 +148,8 @@ class SoundCell: NSTableCellView {
 struct SoundList: NSViewRepresentable {
     let sounds: [Sound]
     let current: String?
+    let favorites: Set<String>
+    let isNarrowed: Bool            // these aren't all of them
     let studio: Studio
 
     func makeCoordinator() -> Coordinator { Coordinator(studio) }
@@ -171,7 +174,7 @@ struct SoundList: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.table?.theme = context.environment.theme
-        context.coordinator.show(sounds, current: current)
+        context.coordinator.show(self)
     }
 
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
@@ -179,11 +182,20 @@ struct SoundList: NSViewRepresentable {
         weak var table: StripedTable?
         private var sounds: [Sound] = []
         private var current: String?
+        private var favorites: Set<String> = []
+        private var isNarrowed = false
         private var quiet = false           // the selection is changing by itself
 
         init(_ studio: Studio) { self.studio = studio }
 
-        func show(_ sounds: [Sound], current: String?) {
+        func show(_ list: SoundList) {
+            if list.favorites != favorites {
+                favorites = list.favorites
+                table?.enumerateAvailableRowViews { row, i in
+                    if sounds.indices.contains(i) { (row.view(atColumn: 0) as? LibraryCell)?.isFavorite = favorites.contains(sounds[i].file) }
+                }
+            }
+            let sounds = list.sounds, current = list.current
             guard let table, sounds.map(\.id) != self.sounds.map(\.id) || current != self.current else { return }
             quiet = true
             defer { quiet = false }
@@ -191,19 +203,22 @@ struct SoundList: NSViewRepresentable {
             let changed = sounds.map(\.id) != self.sounds.map(\.id), moved = current != self.current
             (self.sounds, self.current) = (sounds, current)
             if changed { table.reloadData() }
-            let wanted = moved ? Set([current].compactMap { $0 }) : chosen
+            let wanted = moved || chosen.isEmpty ? Set([current].compactMap { $0 }) : chosen
             let rows = IndexSet(sounds.indices.filter { wanted.contains(sounds[$0].id) })
             table.selectRowIndexes(rows, byExtendingSelection: false)
-            if moved, let row = rows.first { table.scrollRowToVisible(row) }
+            if moved || list.isNarrowed != isNarrowed, let row = rows.first { table.scrollRowToVisible(row) }
+            isNarrowed = list.isNarrowed
         }
 
         func numberOfRows(in table: NSTableView) -> Int { sounds.count }
 
         func tableView(_ table: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
             let id = NSUserInterfaceItemIdentifier("sound"), sound = sounds[row]
-            let cell = table.makeView(withIdentifier: id, owner: nil) as? SoundCell ?? SoundCell()
+            let cell = table.makeView(withIdentifier: id, owner: nil) as? LibraryCell ?? LibraryCell()
             cell.identifier = id
             cell.theme = self.table?.theme ?? cell.theme
+            cell.isFavorite = favorites.contains(sound.file)
+            cell.mark = { [studio] in studio.setFavorite([sound], !studio.isFavorite(sound)) }
             (cell.name, cell.detail, cell.peaks) = (sound.title, "\(clock(sound.seconds))   \(ModelStore.title(sound.recipe?.model ?? ""))", sound.peaks)
             cell.toolTip = sound.recipe.map { $0.prompt.isEmpty ? "Made without a prompt" : $0.prompt }
             cell.setAccessibilityLabel("\(sound.title), \(clock(sound.seconds))")
@@ -243,6 +258,8 @@ struct SoundList: NSViewRepresentable {
             func item(_ title: String, _ action: @escaping () -> Void) { menu.addItem(MenuAction(title, action)) }
             item(sounds.count > 1 ? "Use as Sources" : "Use as Source") { [studio] in studio.add(sounds.map(\.url)) }
             if sounds.count == 1, sound.recipe != nil { item("Bring Back Its Settings") { [studio] in studio.restore(sound) } }
+            let areFavorites = sounds.allSatisfy(studio.isFavorite)
+            item(areFavorites ? "Remove from Favorites" : "Add to Favorites") { [studio] in studio.setFavorite(sounds, !areFavorites) }
             item("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(sounds.map(\.url)) }
             menu.addItem(.separator())
             item("Move to Trash") { [studio] in studio.trash(sounds) }
@@ -472,21 +489,15 @@ final class SourceCell: SoundCell {
     var amount: AmountView? { didSet { showAmount() } }
     override var backgroundStyle: NSView.BackgroundStyle { didSet { showAmount() } }
     override var theme: Theme { didSet { if theme.id != oldValue.id { dress() } } }
-    private let button = NSButton()
-    private var isHovered = false { didSet { if isHovered != oldValue { drawButton() } } }      // the button
+    private let button = SignButton(.remove, name: "Remove")
     private var slider: NSHostingView<AmountView>?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         trailing = 28
-        button.isBordered = false
-        button.imagePosition = .imageOnly
         button.target = self
         button.action = #selector(take)
-        button.toolTip = "Remove"
-        button.setAccessibilityLabel("Remove")
         addSubview(button)
-        dress()
     }
 
     required init?(coder: NSCoder) { nil }
@@ -499,25 +510,9 @@ final class SourceCell: SoundCell {
         if trailing != 28 + width { trailing = 28 + width; needsDisplay = true }
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackingAreas.filter { $0.owner === self }.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: button.frame, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self))
-    }
-
-    override func mouseEntered(with event: NSEvent) { isHovered = true }
-    override func mouseExited(with event: NSEvent) { isHovered = false }
-
     private func dress() {
-        drawButton()
+        button.theme = theme
         showAmount()
-    }
-
-    private func drawButton() {
-        button.image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { [theme, isHovered] box in
-            theme.paint(.remove, box, ControlState(isHovered: isHovered))
-            return true
-        }
     }
 
     private func showAmount() {

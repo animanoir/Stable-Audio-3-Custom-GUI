@@ -146,6 +146,7 @@ struct Sound: Identifiable, Decodable, Equatable {
 
     var id: String { path }
     var url: URL { URL(fileURLWithPath: path) }
+    var file: String { url.lastPathComponent }
 
     init(file: URL, seconds: Double, peaks: [Float]) {
         (path, title) = (file.path, file.deletingPathExtension().lastPathComponent)

@@ -66,6 +66,12 @@ struct MenuCommands: Commands {
                 .keyboardShortcut(.return, modifiers: [.command, .shift]).disabled(studio.phase != .ready || studio.parts.isEmpty)
             Button("Stop") { studio.cancel() }.keyboardShortcut(".").disabled(studio.phase != .working)
             Divider()
+            Button("Find Sound") { studio.seeking += 1 }.keyboardShortcut("f")
+            Button(studio.listed.map(studio.isFavorite) == true ? "Remove from Favorites" : "Add to Favorites") {
+                if let sound = studio.listed { studio.setFavorite([sound], !studio.isFavorite(sound)) }
+            }
+            .keyboardShortcut("d").disabled(studio.listed == nil)
+            Divider()
             Button("Use Open Sound as Source") { studio.useCurrentAsSource() }.keyboardShortcut("u").disabled(studio.current == nil)
             Button("Use Default Settings") { studio.useDefaults() }
         }

@@ -23,7 +23,7 @@ The app needs this repository to stay on disk. If you move one of them, Ether as
 - **Sources.** Drop up to five sounds, from the list on the left, from Finder or from a music program. Drag them into order: top is the start. Combine them one after another, or keep them untouched and let the model connect them.
 - **Blend.** The same five places, but the sounds come out as one. The slider beside each sets how much of it goes in, and Melt goes from hearing each of them to one new sound. It works without a prompt.
 - **Player.** Drag across the wave to select a part, hold Shift to add more parts, and press Redo Part. The rest of the sound stays as it was, and the result is a new sound: the old one stays in the list. You can also open any audio file here by dropping it.
-- **Sounds.** Everything you make, saved as WAV in `~/Music/Ether` or the folder you choose in Options. Click to play, drag into Ableton, and right-click to bring back the settings a sound was made with.
+- **Sounds.** Everything you make, saved as WAV (32-bit float, 44.1 kHz) in `~/Music/Ether` or the folder you choose in Options. Click to play, drag into Ableton, and right-click to bring back the settings a sound was made with. The field above the list finds sounds by words in their name or prompt. The star beside a sound makes it a favorite, and the one beside the field shows only those.
 - **Options…** What belongs to the app and not to a sound: how often the CPU and GPU meters measure (1 to 60 fps, or off), how long models stay in memory, where sounds are saved, whether they play when they are ready, and the theme, Metalheart or Aqua. A theme changes how Ether looks, and nothing else.
 - **Question marks.** Each explains its control and suggests something to try. There are ten ideas for each, and every visit shows the next one. They are in `Resources/Hints.md`, to edit as you like.
 - **Models…** Installs models and checks for newer versions. Nothing is downloaded until you press a button there.
@@ -35,6 +35,8 @@ The app needs this repository to stay on disk. If you move one of them, Ether as
 | ⌘. | Stop |
 | Space | Play and pause, unless you are writing |
 | ⌘O | Open files as sources |
+| ⌘F | Find a sound |
+| ⌘D | Add the open sound to the favorites, or take it out |
 | ⌘U | Use the open sound, or its selected parts, as a source |
 | ⌘S, ⇧⌘S | Save the preset, or save it under another name |
 | ⌘, | Options |
@@ -59,9 +61,13 @@ Double-click any slider to go back to the usual value, which the small tick mark
 
 At the same `--init-noise-level`, Ether keeps far more of a source than the command line does. There the noise goes up again after the first step, so with many steps next to nothing of the source is left. In Ether it only goes down.
 
+The model often makes sounds that are up to 10 dB louder than a file can play. The command line cuts off what is over, which distorts it. Ether turns the whole sound down until its peak is at -1 dB, and remembers by how much, so that a part you redo comes out as loud as the rest. Sounds from before version 1.2 were cut off as well. To make one again without that, right-click it, choose Bring Back Its Settings and press Generate.
+
 ## How it fits together
 
 `engine.py` is a long-lived process that speaks JSON lines with the app (`Sources/Engine.swift`). `pipeline.py` makes one sound, using the parts of `optimized/mlx/scripts/sa3_gradio.py`. `downloads.py` lists, checks and fetches models. `Sources/Studio.swift` holds the state of the app, and `Sources/Controls.swift` the controls. How all of it looks is up to the theme: `Sources/Theme.swift` says what a theme decides, and each one has a file of its own.
+
+How a sound was made is in `.ether`, a hidden folder beside the sounds, with one JSON file for each. The favorites are a list of file names there, `favorites.json`.
 
 A preset is a JSON file in `~/Music/Ether/Presets`, named after the preset, which can be copied, edited or sent to someone else. Sources and LoRAs are only named in it.
 
