@@ -5,7 +5,7 @@ Stable Audio 3 is a family of text-conditioned audio generation models.
 
 ## Using the Model
 
-All configurations (`small-music`, `small-sfx`, and `medium`) share the same interface — see the [model table](../../README.md#models) for hardware requirements and generation speed.
+All configurations (`small-music`, `small-sfx`, and `medium`) share the same interface — see the [model table](https://github.com/Stability-AI/stable-audio-3#models) for hardware requirements and generation speed.
 
 | Input | Description |
 |---|---|

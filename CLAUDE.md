@@ -11,7 +11,7 @@ uv sync --extra ui --extra lora    # everything; the dev group (pytest, ruff) is
 uv sync --inexact                  # keep packages that aren't in the lockfile, i.e. a manually installed flash-attn
 ```
 
-A plain `uv sync` removes both unlisted extras and `flash-attn` (deliberately not in `pyproject.toml`; needed for `medium`, see README).
+A plain `uv sync` removes both unlisted extras and `flash-attn` (deliberately not in `pyproject.toml`; needed for `medium`, see the [original README](https://github.com/Stability-AI/stable-audio-3#flash-attention); the one here is only about Ether).
 
 ```bash
 uv run ruff check . && uv run ruff format --check .     # what CI's lint job runs
