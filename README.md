@@ -4,6 +4,8 @@ A Mac app for improvising sounds with [Stable Audio 3](https://github.com/Stabil
 
 **This is a personal project.** I make Ether for my own use, around the way I work with sound. It isn't a product, it isn't supported, and it changes whenever I need something else. You are welcome to try it, copy it or take it apart. It isn't made by Stability AI, or connected with them.
 
+![The main window of Ether in the Metalheart theme: the prompt above, the list of sounds, the sources and the settings in the middle, and the player below with a part selected](ether/screenshot.png)
+
 ## What it does
 
 - **Text to sound.** The prompt goes to the model exactly as you type it. Nothing is added or filled in behind your back.
