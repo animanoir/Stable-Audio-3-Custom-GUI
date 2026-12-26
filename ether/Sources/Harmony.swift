@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// What a sound leans on: chords, a scale, or the notes of another sound. While it is being made, harmony.py pulls
 /// it there. The prompt isn't touched.
@@ -160,7 +161,7 @@ extension Studio {
 
     func chooseLender() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.audio]
+        panel.allowedContentTypes = UTType.sounds
         panel.message = "Choose the sound that lends its notes"
         panel.prompt = "Choose"
         if panel.runModal() == .OK, let url = panel.url { borrow(from: url) }
@@ -224,7 +225,7 @@ struct HarmonyBar: View {
         } label: { PopupFace(text: sound.map(studio.name(of:)) ?? "Drop a sound here") }
             .popupMenu()
             .overlay { if isTarget { theme.control(.focus, ControlState(isFocused: true)) } }
-            .overlay { DropArea(isTarget: $isTarget, onDrop: studio.borrow(from:)) }
+            .overlay { DropArea(isTarget: $isTarget) { $0.first.map(studio.borrow(from:)) } }
             .accessibilityLabel("Sound that lends its notes")
         remark(sound.map { $0.seconds < whole - 0.05 ? "repeats" : $0.seconds > whole + 0.05 ? "its first \(NumberField.show(whole, 1)) s" : "" } ?? "")
             .frame(width: 76, alignment: .leading)

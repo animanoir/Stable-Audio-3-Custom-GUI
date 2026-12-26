@@ -229,7 +229,7 @@ struct PromptHeader: View {
                 script.text = ""
                 script.focus()
             }
-            .buttonStyle(PushButton()).disabled(script.text.isEmpty).padding(.leading, 6)
+            .buttonStyle(PushButton()).disabled(script.text.isEmpty || !studio.heedsPrompt).padding(.leading, 6)
             .help("Empty the prompt. ⌘Z brings it back.")
             .accessibilityLabel("Clear the prompt")
             Spacer(minLength: 0)

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// SwiftUI's `@State`. Since the macOS 27 SDK that name is a macro which only full Xcode can
 /// expand, and this app builds with the command line tools alone.
@@ -151,22 +152,51 @@ struct MouseArea: NSViewRepresentable {
     func updateNSView(_ area: Area, context: Context) { area.owner = self }
 }
 
-/// Takes a file that is dropped on what lies below it, and leaves clicks to that.
+/// The sounds in a drag, from wherever it comes. Some programs have no file to give: they promise one, and
+/// write it once it is let go. Those go to the folder Dropped, beside the sounds.
+enum Dragged {
+    static let kinds = [.fileURL] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) }
+
+    static func hasFiles(_ info: NSDraggingInfo) -> Bool { !files(info).isEmpty || !promises(info).isEmpty }
+
+    /// Hands over the files, now or as soon as they are written.
+    static func take(_ info: NSDraggingInfo, _ use: @escaping ([URL]) -> Void) -> Bool {
+        let files = files(info), promises = promises(info), folder = Engine.library.appendingPathComponent("Dropped")
+        if !files.isEmpty { use(files); return true }
+        guard !promises.isEmpty, (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { return false }
+        for promise in promises {
+            promise.receivePromisedFiles(atDestination: folder, operationQueue: queue) { url, _ in DispatchQueue.main.async { use([url]) } }
+        }
+        return true
+    }
+
+    private static let queue = OperationQueue()
+
+    private static func files(_ info: NSDraggingInfo) -> [URL] {
+        info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+    }
+
+    private static func promises(_ info: NSDraggingInfo) -> [NSFilePromiseReceiver] {
+        (info.draggingPasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver] ?? []).filter { promise in
+            promise.fileTypes.compactMap { UTType($0) ?? UTType(filenameExtension: $0) }.contains { type in UTType.sounds.contains { type.conforms(to: $0) } }
+        }
+    }
+}
+
+/// Takes files that are dropped on what it lies over or behind, and leaves clicks to that.
 struct DropArea: NSViewRepresentable {
     @Binding var isTarget: Bool             // a file is being held over it
-    let onDrop: (URL) -> Void
+    var refused: NSPasteboard.PasteboardType?       // what comes from its own list
+    let onDrop: ([URL]) -> Void
 
     final class Area: NSView {
         var owner: DropArea?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-        private func file(_ info: NSDraggingInfo) -> URL? {
-            (info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL])?.first
-        }
-
         override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation {
-            guard file(info) != nil else { return [] }
+            if let own = owner?.refused, info.draggingPasteboard.types?.contains(own) == true { return [] }
+            guard Dragged.hasFiles(info) else { return [] }
             owner?.isTarget = true
             return .copy
         }
@@ -175,15 +205,13 @@ struct DropArea: NSViewRepresentable {
 
         override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
             owner?.isTarget = false
-            guard let url = file(info) else { return false }
-            owner?.onDrop(url)
-            return true
+            return owner.map { Dragged.take(info, $0.onDrop) } ?? false
         }
     }
 
     func makeNSView(context: Context) -> Area {
         let area = Area()
-        area.registerForDraggedTypes([.fileURL])
+        area.registerForDraggedTypes(Dragged.kinds)
         area.setAccessibilityElement(false)
         return area
     }

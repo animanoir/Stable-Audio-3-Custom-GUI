@@ -99,6 +99,16 @@ struct Recipe: Codable, Equatable {
     /// The sounds it is made from.
     var used: [Source] { from == .prompt ? [] : sources }
 
+    /// Whether the model has a part in the sound, and the prompt with it. At next to no noise it only hands on
+    /// what it gets, so it is left out. Mirrors pipeline.py.
+    var usesModel: Bool {
+        switch from {
+        case .prompt: true
+        case .sources: method == .connect || change > 0.01
+        case .blend: melt > 0.012           // a noise level of 0.01
+        }
+    }
+
     /// What part of the blend each source makes up.
     var shares: [Double] {
         let total = sources.reduce(0) { $0 + $1.amount }

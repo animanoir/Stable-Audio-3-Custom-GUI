@@ -24,7 +24,7 @@ struct MainView: View {
                         }
                         CommandView().frame(width: side, height: box + header)
                     }
-                    VStack(spacing: 10) { TagBar(); HarmonyBar() }.banded(above: 5, below: 5).padding(.top, 10)
+                    VStack(spacing: 10) { TagBar().disabled(!studio.heedsPrompt); HarmonyBar() }.banded(above: 5, below: 5).padding(.top, 10)
                     HStack(alignment: .top, spacing: margin) {
                         SoundsView().frame(width: list)
                         SourcesView().frame(maxWidth: .infinity)
@@ -56,7 +56,7 @@ struct MainView: View {
         keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [studio] event in
             guard event.keyCode == 49, event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
                   let window = event.window, !["models", "options"].contains(where: { window.identifier?.rawValue.contains($0) == true }),
-                  !(window.firstResponder is NSText), !(window.firstResponder is HintDot) else { return event }
+                  (window.firstResponder as? NSText)?.isEditable != true, !(window.firstResponder is HintDot) else { return event }
             let onList = window.firstResponder is NSTableView || window.firstResponder is WaveSurface || window.firstResponder === window
             if NSApp.isFullKeyboardAccessEnabled, !onList { return event }
             studio.player.toggle()
@@ -142,7 +142,7 @@ struct CommandView: View {
         var text = "\(ModelStore.title(recipe.model)), \(NumberField.show(recipe.seconds, 2)) s, \(recipe.steps == 1 ? "1 step" : "\(recipe.steps) steps")"
         text += recipe.from == .prompt ? ", from the prompt alone" : (recipe.from == .blend ? ", a blend of " : ", from ") + (count == 1 ? "one sound" : "\(count) sounds")
         if recipe.harmony.isOn, recipe.harmony.riddle == nil { text += ", leaning on \(recipe.harmony.name)" }
-        if studio.variations > 1 { text += ", \(studio.variations) variations" }
+        if studio.howMany > 1 { text += ", \(studio.howMany) variations" }
         return text
     }
 }
@@ -178,6 +178,8 @@ struct SoundsView: View {
 /// Five places for sounds, and what becomes of them: nothing, they are lined up, or they are melted into one.
 struct SourcesView: View {
     @EnvironmentObject private var studio: Studio
+    @Environment(\.theme) private var theme
+    @Local private var isTarget = false         // a file is being held over the section, beside the list
 
     var body: some View {
         let recipe = studio.recipe
@@ -187,13 +189,13 @@ struct SourcesView: View {
                                                                                     set: { studio.recipe.from = Origin.allCases[$0] }))
                 HintButton(recipe.from == .prompt ? "alone" : recipe.from.rawValue).id(recipe.from)
                 Spacer()
-                Button("Open File…") { studio.chooseFiles() }.buttonStyle(PushButton())
             }
             .frame(height: 20)
             GeometryReader { space in
                 SourceList(sources: recipe.sources, from: recipe.from,
                            rowHeight: ((space.size.height - 2) / CGFloat(Studio.mostSources)).rounded(.down), studio: studio)
                     .padding(1).background(SurfaceView(.list)).overlay(SurfaceView(.edge))
+                    .overlay { if isTarget { theme.control(.focus, ControlState(isFocused: true)) } }
             }
             .frame(minHeight: 162)
             VStack(spacing: 3) {
@@ -208,12 +210,13 @@ struct SourcesView: View {
             .background(SurfaceView(.tray))
             .padding(.top, 2)
         }
+        .background { DropArea(isTarget: $isTarget, refused: SourceList.Coordinator.kind) { studio.add($0) } }
     }
 
     private var unused: some View {
         VStack(alignment: .leading, spacing: 7) {
             Text("Only the prompt makes the sound.").typeset().inked(.label).etched()
-            Text(studio.recipe.sources.isEmpty ? "To start from sounds, drop them above. That turns Sources on."
+            Text(studio.recipe.sources.isEmpty ? "To start from sounds, drop them here or open a file. That turns Sources on."
                  : "The sounds above stay where they are, but they aren't used. To use them, choose Sources or Blend.")
                 .typeset().inked(.faint).etched().lineSpacing(2)
         }

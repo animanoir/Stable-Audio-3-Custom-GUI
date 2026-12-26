@@ -4,7 +4,7 @@ Each time a tag opens it shows the next idea. Edit freely, then run build.sh.
 ## Prompt
 key: prompt
 flag: --prompt
-Describe the sound in English. It is sent exactly as you type it. Name what plays first, then the mood, then how it was recorded. The model reads 256 tokens, about 180 words; anything after that turns grey and is ignored.
+Describe the sound in English. It is sent exactly as you type it. Name what plays first, then the mood, then how it was recorded. The model reads 256 tokens, about 180 words; anything after that turns grey and is ignored. In Sources and Blend it may stay empty, and the line below the box says when it counts.
 
 - Describe something that can't exist: "a choir made of ice, singing as it melts".
 - Describe only the recording: "old cassette, narrow stereo, heavy hiss, distant room". The model decides what plays.
@@ -259,7 +259,7 @@ Medium makes music and effects, up to 6:20. Small Music and Small SFX are lighte
 ## Blend
 key: blend
 flag: made by Ether
-Put in two to five sounds and press Generate: they come out as one. The slider beside each sound sets how much of it goes in. It doesn't matter in which order they are or how loud, and short ones repeat until the longest ends. It works without a prompt.
+Put in two to five sounds, of your own or from any file, and press Generate: they come out as one. The slider beside each sound sets how much of it goes in. It doesn't matter in which order they are or how loud, and short ones repeat until the longest ends. The prompt may stay empty. If there is one, it steers the blend.
 
 - A choir and a drum machine: something that sings in hits.
 - The same room, recorded at noon and at midnight.
@@ -275,7 +275,7 @@ Put in two to five sounds and press Generate: they come out as one. The slider b
 ## Melt
 key: melt
 flag: --init-noise-level
-How far the model melts the blend together. At 0% it does nothing: the sounds are pressed into each other, and you still hear each one. At 50% they begin to share one body. At 90% they are one new sound, and at 100% only traces of them are left. A prompt pulls as well, so with one, try 70% first.
+How far the model melts the blend together. At 0% the sounds are only pressed into each other: you still hear each one, and the prompt isn't used. At 50% they begin to share one body. At 90% they are one new sound, and at 100% only traces of them are left. The higher this is, the more the prompt counts, so with one, try 70% first.
 
 - One seed at 0, 30, 60 and 90%: the whole way from many sounds to one.
 - 0% is worth hearing too: a mix that no mixer makes.
@@ -608,7 +608,7 @@ The prompt makes the sound, with the settings on the right, and nothing else goe
 ## Sources
 key: sources
 flag: --init-audio
-Start from sounds, in the order you put them in: the top one comes first. Drop in up to five, from Finder or from the list, and drag them to change the order. To make them into one sound instead, choose Blend; the sounds stay where they are. A quiet or rough recording is fine.
+Start from sounds, in the order you put them in: the top one comes first. Drop in up to five, from the list, from Finder or from another program, or press Open File…, and drag them to change the order. Anything your Mac can play will do, even a rough recording or a film. To make them into one sound instead, choose Blend.
 
 - Hum a bass line into your phone and ask for "upright bass".
 - Beatbox, and ask for "brushed drum kit, small room".
@@ -640,7 +640,7 @@ What happens to the sources. One after another joins them in order, and the mode
 ## Change
 key: change
 flag: --init-noise-level
-How far the result may move away from the sources. At 50% little changes. At 70% it's a new sound that still follows them. At 90% only a trace is left, and at 100% they are ignored. High Guidance pulls away from them as well, so with it, go lower.
+How far the result may move away from the sources. At 50% little changes. At 70% it's a new sound that still follows them. At 90% only a trace is left, and at 100% they are ignored. The higher this is, the more the prompt counts. High Guidance pulls away from the sources as well, so with it, go lower.
 
 - 70%, a violin and "heavy metal guitar": one of Stability's own examples.
 - 80%, your beatboxing and "lo-fi drums": another one.

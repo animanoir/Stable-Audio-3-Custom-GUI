@@ -117,7 +117,7 @@ final class WaveSurface: NSView {
         ticks.lineWidth = 1
         for layer in [marks, wave, heard, ticks, figures, head, title, readout] { self.layer?.addSublayer(layer) }
         dress()
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes(Dragged.kinds)
         setAccessibilityElement(true)
         setAccessibilityRole(.slider)
         setAccessibilityLabel("Position in the sound")
@@ -328,15 +328,9 @@ final class WaveSurface: NSView {
 
     // MARK: Dropping a file
 
-    private func file(_ info: NSDraggingInfo) -> URL? {
-        (info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL])?.first
-    }
-
-    override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation { file(info) == nil ? [] : .copy }
+    override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation { Dragged.hasFiles(info) ? .copy : [] }
 
     override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
-        guard let url = file(info) else { return false }
-        studio.open(file: url)
-        return true
+        Dragged.take(info) { [studio] in $0.first.map { studio.open(file: $0) } }
     }
 }

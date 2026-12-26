@@ -254,9 +254,15 @@ final class Studio: ObservableObject {
         return String("Blend of \(list)".prefix(90))
     }
 
+    /// Whether the prompt counts for what can be made now: with Generate, or with Redo Part if a part is selected.
+    var heedsPrompt: Bool { recipe.usesModel || !parts.isEmpty }
+
+    /// How many sounds Generate makes. Without the model nothing is left to chance, so they would all be the same.
+    var howMany: Int { recipe.usesModel || recipe.harmony.isOn ? variations : 1 }
+
     func chooseFiles() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.audio]
+        panel.allowedContentTypes = UTType.sounds
         panel.allowsMultipleSelection = true
         panel.message = recipe.from == .blend ? "Choose up to five sounds to blend" : "Choose up to five sounds to start from"
         panel.prompt = "Add"
@@ -328,7 +334,8 @@ final class Studio: ObservableObject {
         }
         var recipe = recipe
         recipe.prompt = script.text
-        var title = recipe.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : Tags.title(of: recipe.prompt)
+        let isNamed = !recipe.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (redo || recipe.usesModel)
+        var title = isNamed ? Tags.title(of: recipe.prompt) : ""
         var job: [String: Any] = ["cmd": "generate", "folder": Engine.library.path]
         redoing = nil
         if redo { recipe.from = .prompt }
@@ -345,12 +352,13 @@ final class Studio: ObservableObject {
             title = recipe.from == .blend ? blendTitle : "From " + first.url.deletingPathExtension().lastPathComponent
         }
         if !keepsSeed { seed = Int.random(in: 0..<1_000_000) }
-        job["seeds"] = (0..<variations).map { seed + $0 }
+        let count = redo ? variations : howMany
+        job["seeds"] = (0..<count).map { seed + $0 }
         job["title"] = title.isEmpty ? "Untitled" : title
         job["recipe"] = (try? JSONEncoder().encode(recipe)).flatMap { try? JSONSerialization.jsonObject(with: $0) }
         (phase, made, began, resting) = (.working, 0, .now, false)
         queue = []
-        status.line = variations > 1 ? "Making sound 1 of \(variations)" : redo ? "Making the part again" : "Making the sound"
+        status.line = count > 1 ? "Making sound 1 of \(count)" : redo ? "Making the part again" : "Making the sound"
         status.detail = "Getting ready"
         status.progress = 0
         if options.autoplay { player.rouse() }

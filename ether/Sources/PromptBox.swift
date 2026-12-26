@@ -2,7 +2,9 @@ import AppKit
 import SwiftUI
 
 /// The text of the prompt. Its lower right corner can be dragged, and then it grows over the rest of the window.
+/// While the prompt has no effect it is switched off, and the line below says why.
 struct PromptBox: View {
+    @EnvironmentObject private var studio: Studio
     @EnvironmentObject private var script: Script
     @Environment(\.theme) private var theme
     let place: CGSize               // the size it has in the window
@@ -16,23 +18,41 @@ struct PromptBox: View {
     }
 
     var body: some View {
+        let isUsed = studio.heedsPrompt, isTooLong = isUsed && (script.tokens ?? 0) > 256
         VStack(spacing: 0) {
-            PromptText(script: script, isLarge: wanted != nil) { wanted = nil }
+            PromptText(script: script, isUsed: isUsed, invitation: studio.recipe.from == .prompt ? "Describe a sound" : "Describe a sound, or leave this empty",
+                       isLarge: wanted != nil) { wanted = nil }
             HStack(spacing: 0) {
-                if let tokens = script.tokens {
-                    Text(tokens > 256 ? "\(tokens) tokens. The model reads 256, so the grey part is ignored." : "\(tokens) of 256 tokens")
-                        .typeset(9, stressed: tokens > 256).inked(tokens > 256 ? .tooLong : .text(0.6))
-                }
+                Text(note).typeset(9, stressed: isTooLong).inked(isTooLong ? .tooLong : .text(0.6)).lineLimit(1)
                 Spacer(minLength: 0)
                 grip
             }
             .padding(.leading, 8).frame(height: 16)
-            .background(SurfaceView(.footer))
+            .background { if isUsed { SurfaceView(.footer) } }
         }
         .padding(1)
-        .background(SurfaceView(.box(isRaised: size != place)))
-        .overlay(SurfaceView(.edge))
+        .background {
+            if isUsed || size != place { SurfaceView(.box(isRaised: size != place)) } else { ControlView(.field).disabled(true).opacity(theme.faded(0.5)) }
+        }
+        .overlay { if isUsed { SurfaceView(.edge) } }
         .frame(width: size.width, height: size.height)
+    }
+
+    /// How much of the prompt the model reads, and what its say depends on.
+    private var note: String {
+        let recipe = studio.recipe, melt = "Melt \(Int((recipe.melt * 100).rounded()))%"
+        if !studio.heedsPrompt {
+            return recipe.from == .blend ? "Not used. At \(melt) the sounds are only pressed together." : "Not used. At Change 1% the sounds stay as they are."
+        }
+        guard let tokens = script.tokens else { return "" }
+        if tokens > 256 { return "\(tokens) tokens. The model reads 256, so the grey part is ignored." }
+        let count = "\(tokens) of 256 tokens"
+        if !recipe.usesModel { return count + ". Only Redo Part uses it now." }
+        switch recipe.from {
+        case .prompt: return count
+        case .sources: return count + (recipe.method == .connect ? ". It fills the gaps." : ". The higher Change is, the more it counts.")
+        case .blend: return count + ". The higher Melt is, the more it counts."
+        }
     }
 
     private var grip: some View {
@@ -67,11 +87,14 @@ struct PromptBox: View {
 /// The text view inside. It never changes what is typed: no smart quotes, no corrections.
 struct PromptText: NSViewRepresentable {
     @ObservedObject var script: Script
+    let isUsed: Bool
+    let invitation: String          // stands there while it is empty
     let isLarge: Bool
     let shrink: () -> Void
 
     final class TextView: NSTextView {
         var onEscape: (() -> Void)?
+        var invitation = "" { didSet { if invitation != oldValue { needsDisplay = true } } }
         var theme = Theme.aqua { didSet { if theme.id != oldValue.id { dress() } } }
         private static let selection = NSTextView().selectedTextAttributes      // as macOS has it
 
@@ -107,8 +130,8 @@ struct PromptText: NSViewRepresentable {
 
         override func draw(_ dirtyRect: NSRect) {
             super.draw(dirtyRect)
-            guard string.isEmpty else { return }
-            let text = NSAttributedString(string: "Describe a sound", attributes: [.font: theme.nsFont(13), .foregroundColor: NSColor(theme.ink(.placeholder))])
+            guard string.isEmpty, isEditable else { return }
+            let text = NSAttributedString(string: invitation, attributes: [.font: theme.nsFont(13), .foregroundColor: NSColor(theme.ink(.placeholder))])
             text.draw(at: NSPoint(x: textContainerInset.width + 5, y: textContainerInset.height))
         }
     }
@@ -167,10 +190,18 @@ struct PromptText: NSViewRepresentable {
         guard let view = scroll.documentView as? TextView else { return }
         view.onEscape = isLarge ? shrink : nil
         view.theme = context.environment.theme
-        if view.string != script.text { replace(view, with: script.text) }
+        view.invitation = invitation
+        if view.string != script.text {
+            view.isEditable = true              // or it would refuse this as well
+            replace(view, with: script.text)
+        }
+        if view.isEditable != isUsed {
+            view.isEditable = isUsed
+            view.needsDisplay = true
+        }
         let all = NSRange(location: 0, length: (view.string as NSString).length)
         view.layoutManager?.removeTemporaryAttribute(.foregroundColor, forCharacterRange: all)
-        if let cut = script.cut, cut < all.length {
+        if let cut = isUsed ? script.cut : 0, cut < all.length {
             view.layoutManager?.addTemporaryAttribute(.foregroundColor, value: NSColor(view.theme.ink(.ignored)), forCharacterRange: NSRange(location: cut, length: all.length - cut))
         }
     }

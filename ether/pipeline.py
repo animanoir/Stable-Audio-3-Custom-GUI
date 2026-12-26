@@ -446,6 +446,25 @@ def make(job: dict, on_step=lambda i, n: None, on_decode=lambda: None, cancelled
     sigma = max(sigma, rt.MIN_SIGMA)
     lean = leaning(job, T, seconds)
     let_go = min(harmony.LET_GO, sigma / 2)  # what starts close to a source would otherwise never be pulled
+    paste = None
+
+    def finish(latents: mx.array) -> tuple[np.ndarray, float]:
+        """The latents as audio, with the parts to keep put back."""
+        mx.eval(latents)
+        on_decode()
+        audio = decode(latents.astype(mx.float32), decoder_name, T, bool(job.get("chunks", True)))[:, :size]
+        if cancelled():
+            raise Cancelled
+        if not np.isfinite(audio).all():
+            raise RuntimeError("The model returned unusable audio with these settings. Try another seed, or a lower Guidance.")
+        if kept is not None:
+            audio = splice(kept, audio * np.float32(gain), spans)
+        audio, more = fitted(audio)
+        return audio, gain * more
+
+    if guide is not None and kept is None and sigma <= rt.MIN_SIGMA:
+        # At so little noise the model hands on what it gets, so it is left out, and the prompt with it.
+        return finish(lean(guide.astype(mx.float32)) if lean else guide)
 
     # Text and length.
     prompt, negative = job.get("prompt", ""), (job.get("negative") or "").strip()
@@ -476,7 +495,7 @@ def make(job: dict, on_step=lambda i, n: None, on_decode=lambda: None, cancelled
     noise = mx.random.normal((1, 256, T), dtype=dtype, key=mx.random.key(seed))
     if guide is not None:
         noise = guide * (1.0 - sigma) + noise * sigma
-    context = paste = None
+    context = None
     if kept is not None:
         latents = encode(kept / np.float32(gain), codec, T, dtype)
         keep = np.ones((1, 1, T), dtype=np.float32)
@@ -543,18 +562,7 @@ def make(job: dict, on_step=lambda i, n: None, on_decode=lambda: None, cancelled
         latents = SAMPLERS[sampler](at, noise, [float(s) for s in np.array(sigmas)])
     if paste and (follows or sampler != "pingpong"):
         latents = paste[0] * paste[1].astype(dtype) + latents * (1.0 - paste[1].astype(dtype))
-    mx.eval(latents)
-
-    on_decode()
-    audio = decode(latents.astype(mx.float32), decoder_name, T, bool(job.get("chunks", True)))[:, :size]
-    if cancelled():
-        raise Cancelled
-    if not np.isfinite(audio).all():
-        raise RuntimeError("The model returned unusable audio with these settings. Try another seed, or a lower Guidance.")
-    if kept is not None:
-        audio = splice(kept, audio * np.float32(gain), spans)
-    audio, more = fitted(audio)
-    return audio, gain * more
+    return finish(latents)
 
 
 def decode(latents: mx.array, name: str, T: int, chunks: bool) -> np.ndarray:

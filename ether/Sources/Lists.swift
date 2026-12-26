@@ -111,7 +111,8 @@ class SoundCell: NSTableCellView {
             x += 18
         }
         if isEmptySlot {
-            draw(name, 11, ink(0.45), at: x, y: bounds.midY - 7.5, width: bounds.width - x - trailing)
+            draw(name, 11, ink(0.6), at: x, y: bounds.midY - 15, width: bounds.width - x - trailing)
+            draw(detail, 10, ink(0.45), at: x, y: bounds.midY + 1, width: bounds.width - x - trailing)
             return
         }
         let height = min(bounds.height - 12, 30).rounded(), tile = NSRect(x: x, y: (bounds.midY - height / 2).rounded(), width: 46, height: height)
@@ -298,7 +299,7 @@ struct SourceList: NSViewRepresentable {
         coordinator.table = table
         table.dataSource = coordinator
         table.delegate = coordinator
-        table.registerForDraggedTypes([.fileURL, Coordinator.kind])
+        table.registerForDraggedTypes(Dragged.kinds + [Coordinator.kind])
         table.setDraggingSourceOperationMask([.move, .copy], forLocal: true)
         table.draggingDestinationFeedbackStyle = .gap
         table.target = coordinator
@@ -366,15 +367,20 @@ struct SourceList: NSViewRepresentable {
             cell.number = "\(row + 1)"
             cell.alphaValue = from == .prompt && sources.indices.contains(row) ? cell.theme.faded(0.5) : 1
             guard sources.indices.contains(row) else {
+                let isNext = row == sources.count
                 cell.isEmptySlot = true
                 cell.remove = nil
                 cell.amount = nil
-                cell.name = row != sources.count ? "" : from != .blend || row > 1 ? "Drop a sound here" : row == 0 ? "Drop two to five sounds here" : "Drop another sound here"
+                cell.open = isNext ? { [studio] in studio.chooseFiles() } : nil
+                cell.name = !isNext ? "" : from != .blend || row > 1 ? "Drop a sound here" : row == 0 ? "Drop two to five sounds here" : "Drop another sound here"
+                cell.detail = isNext ? "From the list, Finder or another program" : ""
+                cell.toolTip = nil
                 cell.setAccessibilityLabel("Place \(row + 1), empty")
                 return cell
             }
             let source = sources[row]
             cell.isEmptySlot = false
+            cell.open = nil
             cell.name = studio.name(of: source)
             cell.detail = (source.start == nil ? clock(source.seconds) : String(format: "%.2f to %.2f s", source.start ?? 0, source.end ?? 0))
                 + (from == .prompt ? "   Not used" : "")
@@ -413,10 +419,6 @@ struct SourceList: NSViewRepresentable {
             return item
         }
 
-        private static func files(_ info: NSDraggingInfo) -> [URL] {
-            info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
-        }
-
         /// The row that is being moved, if it comes from this list.
         private static func moving(_ info: NSDraggingInfo) -> Int? {
             info.draggingPasteboard.string(forType: kind).flatMap(Int.init)
@@ -425,15 +427,15 @@ struct SourceList: NSViewRepresentable {
         func tableView(_ table: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int,
                        proposedDropOperation operation: NSTableView.DropOperation) -> NSDragOperation {
             let moves = Coordinator.moving(info) != nil
-            guard moves || (sources.count < Studio.mostSources && !Coordinator.files(info).isEmpty) else { return [] }
+            guard moves || (sources.count < Studio.mostSources && Dragged.hasFiles(info)) else { return [] }
             table.setDropRow(min(max(row, 0), sources.count), dropOperation: .above)
             return moves ? .move : .copy
         }
 
         func tableView(_ table: NSTableView, acceptDrop info: NSDraggingInfo, row: Int, dropOperation: NSTableView.DropOperation) -> Bool {
-            if let from = Coordinator.moving(info) { studio.moveSource(from, to: min(row, sources.count)) }
-            else { studio.add(Coordinator.files(info), at: row) }
-            return true
+            if let from = Coordinator.moving(info) { studio.moveSource(from, to: min(row, sources.count)); return true }
+            var next = row
+            return Dragged.take(info) { [studio] in studio.add($0, at: next); next += $0.count }
         }
 
         // Commands
@@ -459,6 +461,14 @@ struct SourceList: NSViewRepresentable {
             menu.addItem(MenuAction("Remove") { [studio] in studio.removeSource(row) })
         }
     }
+}
+
+/// Stands in the place where the next sound goes.
+struct OpenButton: View {
+    let theme: Theme                        // from the cell: a list hands no environment on
+    let action: () -> Void
+
+    var body: some View { Button("Open File…", action: action).buttonStyle(PushButton()).fixedSize().environment(\.theme, theme) }
 }
 
 /// How much of a sound goes into the blend, and what share of it that makes.
@@ -488,10 +498,12 @@ struct AmountView: View {
 final class SourceCell: SoundCell {
     var remove: (() -> Void)? { didSet { button.isHidden = remove == nil } }
     var amount: AmountView? { didSet { showAmount() } }
+    var open: (() -> Void)? { didSet { showOpener() } }
     override var backgroundStyle: NSView.BackgroundStyle { didSet { showAmount() } }
     override var theme: Theme { didSet { if theme.id != oldValue.id { dress() } } }
     private let button = SignButton(.remove, name: "Remove")
     private var slider: NSHostingView<AmountView>?
+    private var opener: NSHostingView<OpenButton>?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -508,12 +520,28 @@ final class SourceCell: SoundCell {
         button.frame = NSRect(x: bounds.width - 24, y: bounds.midY - 9, width: 18, height: 18)
         let width = slider == nil ? 0 : min(max(bounds.width * 0.42, 140), 210).rounded()
         slider?.frame = NSRect(x: bounds.width - 28 - width, y: 0, width: width, height: bounds.height)
-        if trailing != 28 + width { trailing = 28 + width; needsDisplay = true }
+        var taken = 28 + width
+        if let opener {
+            let size = opener.fittingSize
+            opener.frame = NSRect(x: bounds.width - 8 - size.width, y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height)
+            taken = 16 + size.width
+        }
+        if trailing != taken { trailing = taken; needsDisplay = true }
     }
 
     private func dress() {
         button.theme = theme
         showAmount()
+        showOpener()
+    }
+
+    private func showOpener() {
+        let face = open.map { OpenButton(theme: theme, action: $0) }
+        if let face, let opener { opener.rootView = face; return }
+        opener?.removeFromSuperview()
+        opener = face.map { NSHostingView(rootView: $0) }
+        opener.map(addSubview)
+        needsLayout = true
     }
 
     private func showAmount() {

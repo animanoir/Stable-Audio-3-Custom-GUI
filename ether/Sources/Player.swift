@@ -1,4 +1,5 @@
 import AVFoundation
+import UniformTypeIdentifiers
 
 /// Plays the current sound. It only announces changes of course: starting, stopping and jumping.
 /// Whatever follows the position in between asks for it, or animates on its own.
@@ -89,6 +90,11 @@ final class Player: NSObject, ObservableObject, AVAudioPlayerDelegate {
 }
 
 /// Length and outline of audio files that weren't made here.
+extension UTType {
+    /// What can be opened as a sound. Of a film, only what can be heard is used.
+    static let sounds = [UTType.audio] + ["mp4", "m4v", "mov", "3gp"].compactMap { UTType(filenameExtension: $0) }
+}
+
 enum Overview {
     /// nil if macOS can't read the file as audio.
     static func seconds(of url: URL) -> Double? {
