@@ -4,7 +4,7 @@ A Mac app for improvising sounds with [Stable Audio 3](https://github.com/Stabil
 
 **This is a personal project.** I make Ether for my own use, around the way I work with sound. It isn't a product, it isn't supported, and it changes whenever I need something else. You are welcome to try it, copy it or take it apart. It isn't made by Stability AI, or connected with them.
 
-![The main window of Ether in the Metalheart theme: the prompt above, the list of sounds, the sources and the settings in the middle, and the player below with a part selected](ether/screenshot.png)
+![The main window of Ether in the Metalheart theme: the prompt and the chords above, the list of sounds, the sources and the settings in the middle, and the player below with a part selected](ether/screenshot.png)
 
 ## What it does
 
@@ -23,6 +23,10 @@ A Mac app for improvising sounds with [Stable Audio 3](https://github.com/Stabil
 - **CPU and GPU meters.** To see what a sound costs while it is being made.
 
 How to use each of them, with the keyboard shortcuts, is in [ether/README.md](ether/README.md).
+
+This is the same window in Aqua. You choose the theme in **Options…**.
+
+![The main window of Ether in the Aqua theme, with brushed metal, blue buttons and a pale green display. Everything is in the same place as in Metalheart](ether/screenshot-aqua.png)
 
 ## Install it
 
