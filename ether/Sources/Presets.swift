@@ -83,6 +83,7 @@ extension Preset {
         var copy = self
         for i in copy.recipe.sources.indices { copy.recipe.sources[i].path = change(copy.recipe.sources[i].path) }
         for i in copy.recipe.loras.indices { copy.recipe.loras[i].path = change(copy.recipe.loras[i].path) }
+        if let lender = copy.recipe.harmony.sound { copy.recipe.harmony.sound!.path = change(lender.path) }
         return copy
     }
 }

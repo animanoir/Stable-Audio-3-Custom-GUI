@@ -257,6 +257,7 @@ struct SoundList: NSViewRepresentable {
             guard let sound = sounds.first else { return }
             func item(_ title: String, _ action: @escaping () -> Void) { menu.addItem(MenuAction(title, action)) }
             item(sounds.count > 1 ? "Use as Sources" : "Use as Source") { [studio] in studio.add(sounds.map(\.url)) }
+            if sounds.count == 1 { item("Borrow Its Notes") { [studio] in studio.borrow(from: sound.url) } }
             if sounds.count == 1, sound.recipe != nil { item("Bring Back Its Settings") { [studio] in studio.restore(sound) } }
             let areFavorites = sounds.allSatisfy(studio.isFavorite)
             item(areFavorites ? "Remove from Favorites" : "Add to Favorites") { [studio] in studio.setFavorite(sounds, !areFavorites) }

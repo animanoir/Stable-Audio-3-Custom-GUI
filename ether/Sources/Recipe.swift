@@ -63,6 +63,7 @@ struct Recipe: Codable, Equatable {
     var crossfade = 0.5
     var gap = 2.0
     var loras: [Lora] = []
+    var harmony = Harmony()
 
     var isBase: Bool { model.hasSuffix("-base") }
 
@@ -80,7 +81,7 @@ struct Recipe: Codable, Equatable {
         read(.room, into: &room); read(.decoder, into: &self.decoder); read(.precision, into: &precision)
         read(.chunks, into: &chunks); read(.sources, into: &sources); read(.method, into: &method)
         read(.change, into: &change); read(.crossfade, into: &crossfade); read(.gap, into: &gap)
-        read(.loras, into: &loras); read(.melt, into: &melt)
+        read(.loras, into: &loras); read(.melt, into: &melt); read(.harmony, into: &harmony)
         if values.contains(.from) { read(.from, into: &from) } else { readOld(decoder) }
     }
 

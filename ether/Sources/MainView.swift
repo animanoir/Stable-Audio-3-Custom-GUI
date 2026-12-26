@@ -24,7 +24,7 @@ struct MainView: View {
                         }
                         CommandView().frame(width: side, height: box + header)
                     }
-                    TagBar().banded(above: 5, below: 5).padding(.top, 10)
+                    VStack(spacing: 10) { TagBar(); HarmonyBar() }.banded(above: 5, below: 5).padding(.top, 10)
                     HStack(alignment: .top, spacing: margin) {
                         SoundsView().frame(width: list)
                         SourcesView().frame(maxWidth: .infinity)
@@ -141,6 +141,7 @@ struct CommandView: View {
         let recipe = studio.recipe, count = recipe.used.filter { recipe.from != .blend || $0.amount > 0 }.count
         var text = "\(ModelStore.title(recipe.model)), \(NumberField.show(recipe.seconds, 2)) s, \(recipe.steps == 1 ? "1 step" : "\(recipe.steps) steps")"
         text += recipe.from == .prompt ? ", from the prompt alone" : (recipe.from == .blend ? ", a blend of " : ", from ") + (count == 1 ? "one sound" : "\(count) sounds")
+        if recipe.harmony.isOn, recipe.harmony.riddle == nil { text += ", leaning on \(recipe.harmony.name)" }
         if studio.variations > 1 { text += ", \(studio.variations) variations" }
         return text
     }

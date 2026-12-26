@@ -14,11 +14,11 @@ struct EtherApp: App {
                 .environmentObject(studio.script)
                 .environmentObject(studio.status)
                 .environmentObject(studio.player)
-                .frame(minWidth: 1080, minHeight: 744)
+                .frame(minWidth: 1080, minHeight: 776)
                 .themed(theme)
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1240, height: 820)
+        .defaultSize(width: 1240, height: 852)
         .commands { MenuCommands(studio: studio) }
 
         Window("Models", id: "models") {

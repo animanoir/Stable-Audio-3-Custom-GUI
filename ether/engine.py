@@ -11,7 +11,8 @@ The app starts it once and talks to it in JSON lines.
   stdout  ready, step, decoding, done (once per seed), finished, cancelled, error, tokens, resting
 
 A recipe holds the settings of a sound, named as in `Recipe` in Sources/Recipe.swift. The prompt is
-passed to the model exactly as it arrives. The work itself is in pipeline.py.
+passed to the model exactly as it arrives. Its harmony comes with the `tones` it stands for, from C as 0:
+one list for each chord, an empty one for a moment without. The work itself is in pipeline.py.
 """
 
 from __future__ import annotations
@@ -126,7 +127,9 @@ def main() -> None:
 
     def generate(job: dict) -> None:
         recipe, region, seeds = job["recipe"], job.get("region"), job["seeds"]
-        wanted = [s["path"] for s in recipe.get("sources") or []] + [x["path"] for x in recipe.get("loras") or []]
+        lender = (recipe.get("harmony") or {}).get("sound")
+        used = [*(recipe.get("sources") or []), *(recipe.get("loras") or []), *([lender] if lender else [])]
+        wanted = [x["path"] for x in used]
         for path in wanted + ([region["path"]] if region else []):
             if not Path(path).is_file():
                 raise FileNotFoundError(f"This file is no longer there: {path}")

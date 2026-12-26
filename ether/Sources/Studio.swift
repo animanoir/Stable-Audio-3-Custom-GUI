@@ -151,6 +151,7 @@ final class Studio: ObservableObject {
         var wanted = new.recipe
         wanted.sources.removeAll { !FileManager.default.fileExists(atPath: $0.path) }
         wanted.loras.removeAll { !FileManager.default.fileExists(atPath: $0.path) }
+        if let lender = wanted.harmony.sound, !FileManager.default.fileExists(atPath: lender.path) { wanted.harmony.sound = nil }
         script.text = wanted.prompt
         ownLength = nil
         (fits, recipe) = (false, wanted)            // Length first stays as it is given
@@ -158,11 +159,12 @@ final class Studio: ObservableObject {
         return wanted == new.recipe
     }
 
-    /// Every setting back to how the chosen model was tuned. The prompt, the sources and the LoRAs stay.
+    /// Every setting back to how the chosen model was tuned. The prompt, the sources, the LoRAs and what the sound leans on stay.
     func useDefaults() {
         var fresh = Recipe()
         (fresh.model, fresh.negative, fresh.sources, fresh.loras) = (recipe.model, recipe.negative, recipe.sources, recipe.loras)
-        fresh.from = recipe.from
+        (fresh.from, fresh.harmony) = (recipe.from, recipe.harmony)
+        (fresh.harmony.pull, fresh.harmony.loose) = (Harmony.usualPull, Harmony.usualLoose)
         if fresh.isBase { (fresh.steps, fresh.guidance) = (50, 7) }
         recipe = fresh
         (fits, keepsSeed, variations, partChange) = (true, false, 1, 1)
@@ -316,6 +318,10 @@ final class Studio: ObservableObject {
             status.warning = "\(ModelStore.title(recipe.model)) isn't installed yet. Get it in Models, or choose another one."
             return
         }
+        if let riddle = recipe.harmony.riddle, recipe.harmony.isOn {
+            status.warning = "“\(riddle)” isn't a chord. Write chords like Dm, F#m7 or D/F#, and - for a moment without one."
+            return
+        }
         guard (try? FileManager.default.createDirectory(at: Engine.library, withIntermediateDirectories: true)) != nil else {
             status.warning = "The folder for sounds can't be reached: \(libraryName). Connect its disk, or choose another folder in Options."
             return
@@ -327,6 +333,8 @@ final class Studio: ObservableObject {
         redoing = nil
         if redo { recipe.from = .prompt }
         if recipe.from == .prompt { recipe.sources = [] }           // so that a sound only names what it was made from
+        if !recipe.harmony.isOn { recipe.harmony = Harmony() }
+        if recipe.harmony.kind != .sound { recipe.harmony.sound = nil }
         if redo {
             guard let current, !parts.isEmpty else { return }
             recipe.seconds = current.seconds
@@ -423,6 +431,7 @@ final class Studio: ObservableObject {
                     self.sounds.removeAll { $0.id == sound.id }
                     if self.isFavorite(sound) { self.setFavorite([sound], false) }
                     self.recipe.sources.removeAll { $0.path == sound.path }
+                    if self.recipe.harmony.sound?.path == sound.path { self.recipe.harmony.sound = nil }
                 }
             }
         }

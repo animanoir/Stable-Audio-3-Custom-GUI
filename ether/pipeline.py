@@ -2,7 +2,7 @@
 
 The steps are those of optimized/mlx/scripts/sa3_gradio.py:run_generation, and for everything that
 function can do the audio is the same to the bit, except when it starts from a sound (see `falling`)
-or is louder than a file can play (see `fitted`).
+or is louder than a file can play (see `fitted`). What makes a sound lean on chords is in harmony.py.
 They are written out here because Ether also needs several source sounds in order, several regions at
 once, other samplers, the base models and extra room at the end. Models, samplers and LoRA merging
 still come from the runtime.
@@ -18,6 +18,7 @@ import math
 from collections import OrderedDict
 from pathlib import Path
 
+import harmony
 import mlx.core as mx
 import numpy as np
 import sa3_gradio as rt
@@ -370,6 +371,29 @@ def pick_sampler(job: dict) -> str:
 # ── One sound ────────────────────────────────────────────────────────────────
 
 
+def leaning(job: dict, T: int, seconds: float):
+    """What pulls the sound towards its harmony, or None if there is nothing to lean on."""
+    plan = job.get("harmony") or {}
+    kind, pull, loose = plan.get("kind"), float(plan.get("pull", 0)), min(max(float(plan.get("loose", 0)), 0), 1)
+    if pull <= 0:
+        return None
+    if kind == "sound" and plan.get("sound"):
+        source = plan["sound"]
+        clip = read(source["path"], source.get("start"), source.get("end"))
+        wish = harmony.borrowed(in_sequence([clip], T * FRAME, 0), loose)
+    elif kind == "scale" and plan.get("tones"):
+        wish = harmony.within(plan["tones"][0], int(plan["root"]), T)
+    elif kind == "chords" and any(plan.get("tones") or []):
+        tones = plan["tones"]
+        wish = harmony.in_turn(tones, seconds * RATE / FRAME / len(tones), T, loose, int(job["seed"]))
+    else:
+        return None
+    pull = min(pull, 1)
+    if pick_sampler(job) != "pingpong":
+        pull = 1 - (1 - pull) ** harmony.FIRMER
+    return harmony.puller(*wish, pull=pull)
+
+
 def make(job: dict, on_step=lambda i, n: None, on_decode=lambda: None, cancelled=lambda: False) -> tuple[np.ndarray, float]:
     """Stereo float32 samples for one job, and how much they were turned down. See engine.py for its fields."""
     mx.set_default_device(mx.gpu)
@@ -420,6 +444,8 @@ def make(job: dict, on_step=lambda i, n: None, on_decode=lambda: None, cancelled
             guide = encode(in_sequence(clips, T * FRAME, int(float(job.get("crossfade", 0.5)) * RATE)), codec, T, dtype)
             sigma = float(job.get("change", 0.7))
     sigma = max(sigma, rt.MIN_SIGMA)
+    lean = leaning(job, T, seconds)
+    let_go = min(harmony.LET_GO, sigma / 2)  # what starts close to a source would otherwise never be pulled
 
     # Text and length.
     prompt, negative = job.get("prompt", ""), (job.get("negative") or "").strip()
@@ -470,7 +496,8 @@ def make(job: dict, on_step=lambda i, n: None, on_decode=lambda: None, cancelled
     on_step(0, total)
 
     def velocity(x, t):
-        """The model's prediction, steered by guidance. Same arithmetic as run_generation."""
+        """The model's prediction, steered by guidance and pulled by the harmony. Without one, same arithmetic as
+        run_generation."""
         nonlocal done
         if cancelled():
             raise Cancelled
@@ -490,6 +517,9 @@ def make(job: dict, on_step=lambda i, n: None, on_decode=lambda: None, cancelled
                 across = push - (push * unit).sum(axis=(-2, -1), keepdims=True) * unit
                 push = across if apg >= 1.0 else (apg * across + (1.0 - apg) * push)
             v = ((x32 - (with_d + (cfg - 1.0) * push)) / s).astype(x.dtype)
+        if lean and (level := float(t.reshape(-1)[0])) >= let_go:
+            x32 = x.astype(mx.float32)
+            v = ((x32 - lean(x32 - level * v.astype(mx.float32))) / level).astype(x.dtype)
         mx.eval(v)
         done += 1
         on_step(done, total)

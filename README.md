@@ -10,6 +10,7 @@ A Mac app for improvising sounds with [Stable Audio 3](https://github.com/Stabil
 
 - **Text to sound.** The prompt goes to the model exactly as you type it. Nothing is added or filled in behind your back.
 - **Three ways to start.** From the prompt alone, from up to five sounds in order (Sources), or from up to five sounds melted into one (Blend).
+- **Harmony as a pull.** Write chords, choose a scale or borrow the notes of another sound, and the new one leans that way, as strongly and as loosely as you like. Nothing is retuned afterwards.
 - **Redo a part.** Select one or more parts of a sound and make only those again. The rest stays as it was.
 - **No clipping.** A sound that comes out too loud is turned down as a whole instead of being cut off. Files are WAV, 32-bit float, 44.1 kHz stereo.
 - **A list of everything you made.** With favorites and a search, and each sound remembers its settings, so you can bring them back.

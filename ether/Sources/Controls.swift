@@ -151,6 +151,46 @@ struct MouseArea: NSViewRepresentable {
     func updateNSView(_ area: Area, context: Context) { area.owner = self }
 }
 
+/// Takes a file that is dropped on what lies below it, and leaves clicks to that.
+struct DropArea: NSViewRepresentable {
+    @Binding var isTarget: Bool             // a file is being held over it
+    let onDrop: (URL) -> Void
+
+    final class Area: NSView {
+        var owner: DropArea?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        private func file(_ info: NSDraggingInfo) -> URL? {
+            (info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL])?.first
+        }
+
+        override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation {
+            guard file(info) != nil else { return [] }
+            owner?.isTarget = true
+            return .copy
+        }
+
+        override func draggingExited(_ info: NSDraggingInfo?) { owner?.isTarget = false }
+
+        override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
+            owner?.isTarget = false
+            guard let url = file(info) else { return false }
+            owner?.onDrop(url)
+            return true
+        }
+    }
+
+    func makeNSView(context: Context) -> Area {
+        let area = Area()
+        area.registerForDraggedTypes([.fileURL])
+        area.setAccessibilityElement(false)
+        return area
+    }
+
+    func updateNSView(_ area: Area, context: Context) { area.owner = self }
+}
+
 /// A slider. A tick marks the usual value, and a double-click goes back to it.
 struct Fader: View {
     let label: String

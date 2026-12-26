@@ -160,6 +160,86 @@ Beats per minute. It goes at the end of the prompt, as in Stability's examples. 
 - Write "7/8" with 140 BPM. It may not count right, and that can be the charm.
 - 33 BPM and "a turntable slowing down".
 
+## Chords
+key: chords
+flag: made by Ether
+Write chords, such as Dm Bb Gm A, and the sound leans on them. They share the Length evenly, and the number beside them says how long each lasts. Write one twice to hold it longer, and - for a moment without a chord. Only the names of the notes count, not how high or low they are. An empty field turns this off.
+
+- "Dm Bb Gm A" under "rain on a tin roof". The roof learns to sing.
+- One chord for the whole sound: "Fm9", Length 60, and "a refrigerator in an empty house".
+- "Dm - - -": one chord at the start, and then see how long the sound remembers it.
+- Two chords that don't belong together: "C F#".
+- Take the chords of a song you love, and ask for "ice breaking on a lake".
+- "C5 C5 C5 Gb5": three times calm, once wrong.
+- Select one bar in the player, write another chord in its place here, and press Redo Part.
+- "Am/G Am/F# Am/F Am/E": the chord stays, and one note walks down through it.
+- With "80 BPM" in the prompt and Length 12, four chords last four beats each. Turn on Loop.
+- The chords of your track in Ableton, and a prompt that has nothing to do with it.
+
+## Scale
+key: scale
+flag: made by Ether
+Choose a root and a scale. What isn't in the scale is pushed away, and the root is pulled up a little. The sound chooses its own notes among the rest, and it may still slip outside now and then.
+
+- D Phrygian and "a door that hasn't been opened for years".
+- Whole Tone, for sounds that never arrive anywhere.
+- The scale of your track, with 10 Variations and no other thought. Keep what fits.
+- Hirajoshi and "a car park at night".
+- Octatonic with "circus music", for a circus nobody should visit.
+- The same seed in Major and in Minor.
+- Pelog and "glass bottles in the wind".
+- Lydian for a machine that is in a good mood.
+- Write one scale in the prompt and choose another one here. They argue, and you get the argument.
+- Locrian with "lullaby". It won't put anybody to sleep.
+
+## Notes of a sound
+key: notes
+flag: made by Ether
+The new sound borrows the notes of another one, moment by moment, but nothing of how it sounds. Drop a sound here from the list or from Finder, or right-click one and choose Borrow Its Notes. A short one repeats until the end, and of a long one only the beginning counts.
+
+- Hum into your phone, drop the recording here, and ask for "a pipe organ under water".
+- A loop from your own track, and "wind in power lines": weather in your key.
+- Borrow from a choir and ask for "a motorway".
+- Something without clear notes, such as rain. It has some, and now you'll hear which.
+- Make a sound, borrow its notes for the next one, and so on, ten times. A game of telephone.
+- Record a fridge, a bell or a street, and let a whole evening of sounds live in it.
+- The same lender with five prompts, all played at once: an orchestra that rehearsed.
+- Borrow from the sound that is also in Sources, and turn Change up to 90%: its body dissolves and its harmony stays.
+- A lender with one held note, for a drone that everything else has to accept.
+- Borrow from speech. Every sentence has a tune.
+
+## Pull
+key: pull
+flag: made by Ether
+How strongly the sound leans on its harmony. At 20% about one chord in three can be made out, at 40% about three in four, and at 100% all of them. The more it is pulled, the more the sound itself changes: rain begins to ring. At 0% it is off.
+
+- One seed at 0, 20, 40 and 80%: you hear the harmony condense.
+- 20% when you don't want anyone to notice.
+- 100% on something without notes, such as gravel. It has to become an instrument.
+- 40% for sounds that go under a melody of yours.
+- 15% on ten Variations, and keep the one that disagrees most beautifully.
+- 70% for a piano, which hardly changes its colour. 30% for a choir, which does.
+- 80% with a chord that hurts, such as "C7b9".
+- Pull hard once, use the result as a source, and make it again at 0%.
+- Turn it up until the sound breaks, and go back by 10.
+- 5%. Then ask someone else whether anything has changed.
+
+## Looseness
+key: loose
+flag: made by Ether
+How freely the harmony moves in time. At 0% each chord comes on time. At 50% they come a little early or late and melt into each other, and at 100% you can hardly say where one ends. When they come depends on the seed. With borrowed notes, it smooths them over time.
+
+- 100% with four chords and Length 60: weather instead of a progression.
+- 0% for something that has to sit on a beat.
+- 50% with 5 Variations: each has its own idea of when to change.
+- 100% with two chords a semitone apart, "E F". The seam is the best part.
+- Keep the seed and go from 0 to 100% in five steps: a band that slowly falls asleep.
+- 0% with sixteen chords in Length 8. It stumbles, and that can be a rhythm.
+- 70% for a pad that goes under something strict.
+- Borrow a fast melody at 100%: only its colour is left.
+- 0% and 100% of the same sound, one left and one right.
+- 30%, for a pianist who has had one glass of wine.
+
 ## Model
 key: model
 flag: --model, --dit
